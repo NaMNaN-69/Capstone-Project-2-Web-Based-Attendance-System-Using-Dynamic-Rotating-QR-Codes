@@ -1,0 +1,182 @@
+// pdf-export.js — builds the printable attendance report for one session (opens print dialog → Save as PDF).
+
+import { escapeHtml, formatDate } from "./utils.js"; // escapeHtml stops names breaking the HTML
+
+const REPORT_STYLES = `
+    body {
+        font-family: Arial, sans-serif;
+        padding: 35px;
+        color: #20243a;
+    }
+
+    h1 {
+        text-align: center;
+        color: #092b75;
+        margin-bottom: 5px;
+    }
+
+    .subtitle {
+        text-align: center;
+        color: #666;
+        margin-bottom: 30px;
+    }
+
+    .details {
+        margin-bottom: 25px;
+        line-height: 1.8;
+    }
+
+    .summary {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 25px;
+    }
+
+    .summary-card {
+        border: 1px solid #ddd;
+        padding: 12px;
+        text-align: center;
+    }
+
+    .summary-card strong {
+        display: block;
+        font-size: 21px;
+        margin-top: 8px;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th, td {
+        border: 1px solid #ccc;
+        padding: 10px;
+        text-align: left;
+    }
+
+    th {
+        background: #edf2fb;
+    }
+
+    .footer {
+        margin-top: 30px;
+        font-size: 12px;
+        color: #777;
+        text-align: center;
+    }
+
+    @media print {
+        body {
+            padding: 10px;
+        }
+
+        tr {
+            page-break-inside: avoid;
+        }
+    }
+`;
+
+function countByStatus(students, status) { // counts how many students have a given status (e.g. "present")
+    return students.filter( // keep only matching students
+        student =>
+            String(student.attendanceStatus || "").toLowerCase() === status).length; // see how many matched
+}
+
+function buildReportHtml(session, students) { // creates the full HTML text of the report from session + student data
+    const presentCount = countByStatus(students, "present"); // number of present students
+    const excusedCount = countByStatus(students, "excused"); // number of excused students
+    const absentCount = countByStatus(students, "absent"); // number of absent students
+
+    const attendancePercentage = students.length === 0 // avoid dividing by zero
+        ? "0.00" // no students = 0%
+        : (((presentCount + excusedCount) / students.length) * 100).toFixed(2); // excused counts as attended, 2 decimals
+
+    const details = [ // top info block: [label, value] pairs
+        ["Course", session.courseId || "Unknown"], // course code
+        ["Group", session.groupNumber || "-"], // section/group number
+        ["Class Type", session.classType || "-"], // lecture / tutorial
+        ["Session Date", formatDate(session.sessionDate)], // readable date
+        ["Session ID", session.sessionId], // unique session id
+        ["Session Status", session.sessionStatus || "Unknown"] // open / closed
+    ]
+        .map(([label, value]) => // turn each pair into an HTML line
+            `<strong>${label}:</strong> ${escapeHtml(value)}` // bold label + safe value
+        )
+        .join("<br>"); // one line per pair
+
+    const summary = [ // the 4 summary boxes: [label, value]
+        ["Present", presentCount], // box 1
+        ["Excused", excusedCount], // box 2
+        ["Absent", absentCount], // box 3
+        ["Attendance", `${attendancePercentage}%`] // box 4
+    ]
+        .map(([label, value]) => `
+            <div class="summary-card">
+                ${label}
+                <strong>${value}</strong>
+            </div>
+        `)
+        .join(""); // join all boxes together
+
+    const rows = students // one table row per student
+        .map((student, index) => `
+            <tr>
+                <td>${index + 1}</td>
+                <td>${escapeHtml(student.studentName || "Unknown")}</td>
+                <td>${escapeHtml(student.studentId || "-")}</td>
+                <td>${escapeHtml(student.attendanceStatus || "Absent")}</td>
+            </tr>
+        `)
+        .join(""); // join all rows together
+
+    return `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <title>Attendance Report</title>
+            <style>${REPORT_STYLES}</style>
+        </head>
+
+        <body>
+            <h1>Sunway Attendance System</h1>
+            <p class="subtitle">Attendance Session Report</p>
+
+            <div class="details">${details}</div>
+
+            <div class="summary">${summary}</div>
+
+            <h3>Student Attendance Details</h3>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>Student Name</th>
+                        <th>Student ID</th>
+                        <th>Attendance Status</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+
+            <div class="footer">Generated by Sunway Attendance System</div>
+
+            <script>
+                window.onload = function () {
+                    window.focus();
+                    window.print();
+                };
+            <\/script>
+        </body>
+        </html>
+    `;
+}
+
+export function generateSessionPdf(printWindow, session, students) { // writes the report into an already open window and prints it
+    printWindow.document.open(); // start writing a fresh document
+    printWindow.document.write(buildReportHtml(session, students)); // write the report HTML (its script auto-opens print)
+    printWindow.document.close(); // finish writing so the browser renders it
+}

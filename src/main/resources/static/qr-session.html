@@ -1,0 +1,318 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Live Attendance | Sunway Attendance System</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: #f4f6fb;
+            color: #20243a;
+            font-family: Arial, sans-serif;
+        }
+
+        header {
+            background: #092b75;
+            color: white;
+            padding: 17px 25px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+        }
+
+        header h1 {
+            font-size: 19px;
+            margin: 0;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 9px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .header-button {
+            background: white;
+            color: #092b75;
+            border: 0;
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-weight: bold;
+        }
+
+        .danger-button {
+            background: #b42318;
+            color: white;
+        }
+
+        button:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+        }
+
+        main {
+            max-width: 1250px;
+            margin: 25px auto;
+            padding: 0 18px 35px;
+        }
+
+        .session-details {
+            margin-bottom: 18px;
+        }
+
+        .session-details h2 {
+            margin: 0 0 7px;
+            font-size: 22px;
+        }
+
+        .muted {
+            color: #778196;
+            font-size: 13px;
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: minmax(260px, 390px) minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        .panel {
+            background: white;
+            border: 1px solid #e7eaf1;
+            border-radius: 13px;
+            padding: 20px;
+        }
+
+        .qr-panel {
+            text-align: center;
+            position: sticky;
+            top: 18px;
+        }
+
+        .qr-panel h2,
+        .attendance-panel h2 {
+            margin: 0 0 14px;
+            font-size: 18px;
+        }
+
+        #qrImage {
+            display: block;
+            width: min(100%, 330px);
+            aspect-ratio: 1;
+            object-fit: contain;
+            margin: 10px auto 15px;
+            background: white;
+        }
+
+        .qr-instruction {
+            line-height: 1.5;
+        }
+
+        .session-status {
+            margin-top: 14px;
+            font-weight: bold;
+        }
+
+        .counts {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin: 17px 0 20px;
+        }
+
+        .count-card {
+            background: #f4f7fc;
+            border-radius: 9px;
+            padding: 13px 8px;
+            text-align: center;
+        }
+
+        .count-card strong {
+            display: block;
+            color: #092b75;
+            font-size: 25px;
+            margin-bottom: 5px;
+        }
+
+        .count-card span {
+            color: #737b8d;
+            font-size: 12px;
+        }
+
+        .student-columns {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .student-column {
+            min-width: 0;
+            background: #f8faff;
+            border: 1px solid #e7ebf3;
+            border-radius: 10px;
+            padding: 13px;
+        }
+
+        .student-column h3 {
+            font-size: 15px;
+            margin: 0 0 13px;
+        }
+
+        .present-column h3 { color: #18733c; }
+        .absent-column h3 { color: #b42318; }
+
+        .student-list { min-height: 50px; }
+
+        .student-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 9px;
+            padding: 10px;
+            margin-bottom: 8px;
+            background: white;
+            border: 1px solid #e9edf4;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .student-name { overflow-wrap: anywhere; }
+
+        .mark-button {
+            flex-shrink: 0;
+            background: #092b75;
+            color: white;
+            border: 0;
+            border-radius: 7px;
+            padding: 8px 10px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+
+        .message {
+            color: #778196;
+            font-size: 13px;
+            padding: 8px 0;
+        }
+
+        @media (max-width: 850px) {
+            .main-layout { grid-template-columns: 1fr; }
+            .qr-panel { position: static; }
+        }
+
+        @media (max-width: 560px) {
+            header {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            main {
+                margin-top: 18px;
+                padding: 0 12px 25px;
+            }
+
+            .panel { padding: 15px; }
+            .student-columns { grid-template-columns: 1fr; }
+
+            .header-actions { width: 100%; }
+            .header-button { flex: 1; }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1 id="sessionHeading">Live Attendance Session</h1>
+
+    <div class="header-actions">
+
+        <button class="header-button" id="openQrPopupButton">
+            Open QR Pop-up
+        </button>
+
+        <button class="header-button" id="backDashboardButton">
+            Back to Dashboard
+        </button>
+
+        <button class="header-button danger-button" id="endSessionButton">
+            End Session
+        </button>
+    </div>
+</header>
+
+<main>
+    <div class="session-details">
+        <h2 id="courseHeading">Loading session...</h2>
+        <p class="muted" id="sectionDetails">
+            Loading class information...
+        </p>
+    </div>
+
+    <div class="main-layout">
+        <section class="panel qr-panel">
+            <h2>Scan to Check In</h2>
+
+            <img id="qrImage" alt="Rotating attendance QR code">
+
+            <p class="muted qr-instruction">
+                Scan this QR code to begin attendance check-in.
+                Students must complete passkey verification before
+                their attendance is marked Present.
+            </p>
+
+            <p class="muted session-status" id="sessionStatus">
+                Connecting to attendance session...
+            </p>
+        </section>
+
+        <section class="panel attendance-panel">
+            <h2>Live Attendance</h2>
+
+            <div class="counts">
+                <div class="count-card">
+                    <strong id="presentCount">0</strong>
+                    <span>Present</span>
+                </div>
+
+                <div class="count-card">
+                    <strong id="absentCount">0</strong>
+                    <span>Absent</span>
+                </div>
+            </div>
+
+            <div class="student-columns">
+                <div class="student-column present-column">
+                    <h3>Present Students</h3>
+                    <div id="presentStudents" class="student-list">
+                        <p class="message">Loading students...</p>
+                    </div>
+                </div>
+
+                <div class="student-column absent-column">
+                    <h3>Absent Students</h3>
+                    <div id="absentStudents" class="student-list">
+                        <p class="message">Loading students...</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+
+<script type="module" src="/js/qr-session.js"></script>
+
+</body>
+</html>

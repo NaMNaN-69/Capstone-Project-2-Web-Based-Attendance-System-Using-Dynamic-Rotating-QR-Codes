@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance QR Code</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #ffffff;
+        }
+
+        #qrImage {
+            display: block;
+            width: min(90vw, 420px);
+            height: auto;
+            object-fit: contain;
+        }
+
+        #qrImage[hidden] {
+            display: none;
+        }
+
+        #status,
+        #lastUpdated {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <img id="qrImage" alt="Attendance QR Code" hidden>
+
+    <p id="status"></p>
+    <p id="lastUpdated"></p>
+
+    <script src="/js/qr-display.js"></script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Log In | Sunway Attendance System</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body class="login-page">
+
+    <section class="login-image">
+        <img src="/sunwaylogo.png" alt="Sunway University">
+    </section>
+
+    <main class="login-form">
+        <h1>Log In</h1>
+
+        <form id="loginForm">
+
+            <label for="identity">Enter Sunway ID</label>
+            <input
+                id="identity"
+                type="text"
+                placeholder="Enter your Sunway ID"
+                required
+            >
+
+            <label for="password">Enter Password</label>
+            <input
+                id="password"
+                type="password"
+                placeholder="Enter your password"
+                required
+            >
+
+            <button class="submit-button" id="loginButton" type="submit">
+                Log In
+            </button>
+
+            <p id="message" role="status"></p>
+
+        </form>
+    </main>
+
+    <!-- Passkey registration popup -->
+    <dialog id="passkeyDialog" class="passkey-dialog">
+
+        <!-- First confirmation -->
+        <section id="passkeyStepOne">
+            <h2>Register Your Passkey</h2>
+
+            <p>
+                Your account does not have a registered passkey yet.
+                You need to register one before accessing the attendance system.
+            </p>
+
+            <div class="dialog-actions">
+                <button type="button" id="cancelPasskey">
+                    Cancel
+                </button>
+
+                <button type="button" id="continuePasskey">
+                    Continue
+                </button>
+            </div>
+        </section>
+
+        <!-- Second confirmation -->
+        <section id="passkeyStepTwo" hidden>
+            <h2>Link this account to this device?</h2>
+
+            <p>
+                Your student account will be linked to this device using a
+                passkey, such as your fingerprint, face recognition or device PIN.
+            </p>
+
+            <p>
+                Each student account can have only one registered passkey.
+                Only an authorised lecturer can reset the registration.
+            </p>
+
+            <p>
+                Multiple student accounts can still register on the same device.
+            </p>
+
+            <div class="dialog-actions">
+                <button type="button" id="backPasskey">
+                    Back
+                </button>
+
+                <button type="button" id="confirmPasskey">
+                    Link this device
+                </button>
+            </div>
+        </section>
+
+        <p id="passkeyMessage" role="status"></p>
+
+    </dialog>
+
+    <script type="module" src="/js/auth.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,234 @@
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+/* Main page */
+.home {
+    min-height: 100vh;
+    background: url("/sunwaybackground.png") center/cover;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.welcome-box {
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    width: 460px;
+    text-align: center;
+}
+
+.welcome-box img {
+    width: 150px;
+    margin-bottom: 20px;
+}
+
+.welcome-box h1 {
+    color: #002BC6;
+    font-size: 24px;
+    margin-bottom: 30px;
+}
+
+.welcome-box a {
+    display: block;
+    background: #A3BDFF;
+    color: black;
+    text-decoration: none;
+    padding: 10px;
+    margin: 15px auto;
+    width: 260px;
+    border-radius: 10px;
+}
+
+/* Login page */
+.login-page {
+    min-height: 100vh;
+    display: flex;
+}
+
+.login-image {
+    width: 57%;
+    background: url("/sunwaybackground.png") center/cover;
+    position: relative;
+}
+
+.login-image img {
+    width: 180px;
+}
+
+.login-form {
+    width: 43%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 7%;
+}
+
+.login-form h1 {
+    margin-bottom: 25px;
+    font-size: 30px;
+}
+
+#loginForm {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+#loginForm label {
+    margin-bottom: 8px;
+}
+
+#loginForm input {
+    width: 100%;
+    margin-bottom: 20px;
+    box-sizing: border-box;
+}
+
+.role-tabs {
+    display: flex;
+    background: #E5E5E5;
+    padding: 5px;
+    border-radius: 10px;
+    margin-bottom: 35px;
+}
+
+.role-tabs button {
+    width: 50%;
+    padding: 12px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    border-radius: 8px;
+    font-size: 16px;
+}
+
+.role-tabs button.active {
+    background: white;
+}
+
+#loginForm label {
+    margin-bottom: 10px;
+}
+
+#loginForm input {
+    padding: 12px;
+    border: 1px solid #CCC;
+    border-radius: 10px;
+    margin-bottom: 30px;
+    font-size: 15px;
+}
+
+.submit-button {
+    padding: 12px;
+    background: #002BC6;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#message {
+    margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+    .login-image {
+        display: none;
+    }
+
+    .login-form {
+        width: 100%;
+        padding: 30px;
+    }
+
+    .welcome-box {
+        width: 90%;
+    }
+}
+
+.session-attendance-details {
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid #e5eaf5;
+}
+
+
+/* Passkey registration popup */
+
+[hidden] {
+    display: none !important;
+}
+
+.passkey-dialog {
+    width: min(460px, calc(100% - 32px));
+    margin: auto;
+    padding: 30px;
+    border: none;
+    border-radius: 14px;
+    background: white;
+    color: #222;
+}
+
+.passkey-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.passkey-dialog h2 {
+    font-size: 23px;
+    margin-bottom: 18px;
+    color: #002BC6;
+}
+
+.passkey-dialog p {
+    font-size: 15px;
+    line-height: 1.6;
+    margin-bottom: 16px;
+}
+
+.dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 25px;
+}
+
+.dialog-actions button {
+    padding: 11px 17px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    background: #E5E5E5;
+    color: #222;
+}
+
+.dialog-actions button:last-child {
+    background: #002BC6;
+    color: white;
+}
+
+.dialog-actions button:hover:not(:disabled) {
+    opacity: 0.85;
+}
+
+.dialog-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#passkeyMessage {
+    color: #C62828;
+    font-size: 14px;
+    margin-top: 15px;
+}
+
+#loginButton:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}

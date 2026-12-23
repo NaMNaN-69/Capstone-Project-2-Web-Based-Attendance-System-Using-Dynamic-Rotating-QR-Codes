@@ -1,0 +1,51 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register Passkey - Sunway Attendance System</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+    <h1>Register Your Passkey</h1>
+
+    <p>
+        You need to register your device before accessing the attendance system.
+    </p>
+
+    <button id="registerButton" type="button">
+        Register Passkey
+    </button>
+
+    <p id="message" role="status"></p>
+
+    <dialog id="confirmationDialog">
+        <h2>Link this account to this device?</h2>
+
+        <p>
+            You are about to link your student account to this device using
+            a passkey (fingerprint, face or device PIN).
+        </p>
+
+        <p>
+            This account can only have one registered passkey at a time.
+            You cannot replace or remove it yourself. If you lose or replace
+            your device, your lecturer must reset your registration before
+            you can register another passkey.
+        </p>
+
+        <p>
+            Multiple student accounts can be registered on the same device.
+            Please make sure you are registering your own account.
+        </p>
+
+        <button id="cancelButton" type="button">Cancel</button>
+        <button id="confirmButton" type="button">Link this device</button>
+    </dialog>
+
+    <script type="module" src="/js/webauthn.js"></script>
+
+</body>
+</html>

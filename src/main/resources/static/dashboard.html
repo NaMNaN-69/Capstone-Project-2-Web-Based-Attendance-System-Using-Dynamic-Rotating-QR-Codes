@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dashboard | Sunway Attendance System</title>
+    <link rel="stylesheet" href="/css/style.css">
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f6fb;
+            color: #20243a;
+            font-family: Arial, sans-serif;
+        }
+
+        .dashboard-layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 245px;
+            background: white;
+            color: #000;
+            padding: 25px 18px;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            border-right: 1px solid #e5eaf5;
+        }
+
+        .brand {
+            padding: 0 10px 30px;
+        }
+
+        .brand img {
+            width: 100%;
+            max-width: 180px;
+            height: auto;
+            object-fit: contain;
+            display: block;
+        }
+
+        .sidebar-label {
+            font-size: 11px;
+            font-weight: bold;
+            color: #000;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            padding: 10px;
+        }
+
+        .navigation {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .nav-button {
+            border: 0;
+            background: transparent;
+            color: #000;
+            padding: 13px 12px;
+            border-radius: 8px;
+            text-align: left;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .nav-button:hover,
+        .nav-button.active {
+            background: #7aa6ff;
+            color: white;
+            font-weight: bold;
+        }
+
+        .sidebar-bottom {
+            margin-top: auto;
+            padding-top: 25px;
+        }
+
+        .reset-passkey-button {
+            font-weight: bold;
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: 1px solid #8299ce;
+            border-radius: 8px;
+            color: #000;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .reset-passkey-button:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        .logout-button {
+            font-weight: bold;
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #8299ce;
+            border-radius: 8px;
+            color: #000;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .main-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .topbar {
+            height: 76px;
+            background: white;
+            border-bottom: 1px solid #e8eaf0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 35px;
+        }
+
+        .topbar h2 {
+            font-size: 19px;
+            margin: 0;
+        }
+
+        .user-info {
+            text-align: right;
+            font-size: 13px;
+        }
+
+        .user-info strong {
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        .user-info span {
+            color: #777f91;
+            text-transform: capitalize;
+        }
+
+        .page-content {
+            padding: 30px 35px;
+        }
+
+        .welcome {
+            margin-bottom: 25px;
+        }
+
+        .welcome h1 {
+            font-size: 26px;
+            margin: 0 0 8px;
+        }
+
+        .welcome p {
+            color: #737b8d;
+            margin: 0;
+        }
+
+        .section {
+            display: none;
+        }
+
+        .section.active {
+            display: block;
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card,
+        .content-card,
+        .course-card,
+        .recent-item {
+            background: white;
+            border: 1px solid #e9ebf1;
+            border-radius: 12px;
+            padding: 22px;
+        }
+
+        .stat-card p {
+            color: #737b8d;
+            font-size: 13px;
+            margin: 0 0 12px;
+        }
+
+        .stat-card h2 {
+            font-size: 27px;
+            margin: 0;
+            color: #092b75;
+        }
+
+        .content-card {
+            margin-bottom: 20px;
+        }
+
+        .content-card h3 {
+            margin: 0 0 18px;
+            font-size: 17px;
+        }
+
+        .course-list,
+        .recent-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .course-card {
+            padding: 18px;
+        }
+
+        .course-top,
+        .course-bottom,
+        .recent-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .course-title {
+            font-weight: bold;
+        }
+
+        .course-status {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+        }
+
+        .course-status-label {
+            color: #7c8495;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .course-details,
+        .muted {
+            color: #7c8495;
+            font-size: 13px;
+            margin-top: 7px;
+        }
+
+        .course-bottom {
+            margin-top: 15px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 6px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .status-present {
+            background: #e6f7ed;
+            color: #18733c;
+        }
+
+        .status-absent {
+            background: #fdeaea;
+            color: #b42318;
+        }
+
+        .status-excused {
+            background: #e9efff;
+            color: #2453a6;
+        }
+
+        .status-none {
+            background: #f0f1f4;
+            color: #626b7a;
+        }
+
+        .primary-button {
+            border: 0;
+            border-radius: 8px;
+            background: #092b75;
+            color: white;
+            padding: 10px 16px;
+            cursor: pointer;
+        }
+
+        .primary-button:hover {
+            background: #17469f;
+        }
+
+        .primary-button:disabled {
+            opacity: .6;
+            cursor: not-allowed;
+        }
+
+        .secondary-button {
+            border: 1px solid #dce2ed;
+            border-radius: 8px;
+            background: white;
+            color: #092b75;
+            padding: 10px 16px;
+            cursor: pointer;
+        }
+
+        .danger-button {
+            border: 0;
+            border-radius: 8px;
+            background: #b42318;
+            color: white;
+            padding: 10px 16px;
+            cursor: pointer;
+        }
+
+        .empty-state {
+            color: #7c8495;
+            font-size: 14px;
+            padding: 12px 0;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .form-group input,
+        .form-group textarea,
+        .record-select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #dce2ed;
+            border-radius: 8px;
+            font: inherit;
+            background: white;
+        }
+
+        .form-group textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        .record-select {
+            max-width: 400px;
+            margin-bottom: 20px;
+        }
+
+        .records-table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .records-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            min-width: 480px;
+        }
+
+        .records-table th,
+        .records-table td {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 1px solid #e5eaf5;
+            font-size: 14px;
+        }
+
+        .records-table th {
+            color: #092b75;
+        }
+
+        .camera-box {
+            background: #f7f9fd;
+            border: 1px solid #e5eaf5;
+            border-radius: 12px;
+            padding: 18px;
+        }
+
+        .camera-preview {
+            width: 100%;
+            max-width: 520px;
+            display: block;
+            background: #111;
+            border-radius: 10px;
+            margin: 15px auto;
+        }
+
+        .button-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .mobile-menu {
+            display: none;
+            border: 0;
+            background: transparent;
+            font-size: 23px;
+            cursor: pointer;
+        }
+
+        .loading-message {
+            padding: 40px;
+            text-align: center;
+            color: #737b8d;
+        }
+
+        @media (max-width: 800px) {
+            .sidebar {
+                position: fixed;
+                z-index: 10;
+                top: 0;
+                bottom: 0;
+                left: -260px;
+                transition: left .2s;
+            }
+
+            .sidebar.open {
+                left: 0;
+            }
+
+            .mobile-menu {
+                display: block;
+            }
+
+            .topbar {
+                padding: 0 18px;
+                gap: 12px;
+            }
+
+            .page-content {
+                padding: 22px 17px;
+            }
+
+            .stat-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .course-top,
+            .course-bottom,
+            .recent-row {
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="loadingMessage" class="loading-message">
+        Loading your dashboard...
+    </div>
+
+    <div class="dashboard-layout" id="dashboardLayout" hidden>
+
+        <aside class="sidebar" id="sidebar">
+            <div class="brand">
+                <img src="/sunwaylogo.png" alt="Sunway University Logo">
+            </div>
+
+            <div class="sidebar-label">Menu</div>
+            <nav class="navigation" id="navigation"></nav>
+
+            <div class="sidebar-bottom">
+                <button class="reset-passkey-button" id="resetPasskeyButton" hidden>Request Passkey Reset</button>
+                <button class="logout-button" id="logoutButton">Log Out</button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+
+            <header class="topbar">
+                <div style="display:flex; align-items:center; gap:15px;">
+                    <button class="mobile-menu" id="mobileMenuButton" aria-label="Open navigation">☰</button>
+                    <h2 id="pageTitle">Dashboard</h2>
+                </div>
+
+                <div class="user-info">
+                    <strong id="userName">Loading...</strong>
+                    <span id="userRole"></span>
+                </div>
+            </header>
+
+            <div class="page-content">
+
+                <div class="welcome">
+                    <h1 id="welcomeTitle">Welcome</h1>
+                    <p id="welcomeDescription">
+                        Welcome to Sunway Attendance System.
+                    </p>
+                </div>
+
+                <!-- STUDENT DASHBOARD -->
+                <section class="section" id="student-dashboard">
+
+                    <div class="stat-grid">
+                        <div class="stat-card">
+                            <p>Overall Attendance</p>
+                            <h2 id="overallAttendanceValue">--</h2>
+                        </div>
+
+                        <div class="stat-card">
+                            <p>Appeals Pending</p>
+                            <h2 id="pendingAppealsValue">--</h2>
+                        </div>
+                    </div>
+
+                    <div class="content-card">
+                        <h3>Your Course Sections</h3>
+                        <div id="studentClassesContainer">
+                            <p class="empty-state">Loading your course sections...</p>
+                        </div>
+                    </div>
+
+                    <div class="content-card">
+                        <h3>Recent Attendance</h3>
+                        <div id="recentCheckinsContainer">
+                            <p class="empty-state">Loading attendance...</p>
+                        </div>
+                    </div>
+
+                </section>
+
+                <!-- STUDENT CHECK-IN -->
+                <section class="section" id="student-checkin">
+                    <div class="content-card">
+                        <h3>Class Check-In</h3>
+                        <p class="empty-state">
+                            Scan your lecturer's rotating attendance QR code.
+                            You must complete WebAuthn verification after scanning.
+                        </p>
+
+                        <div class="camera-box">
+                            <video id="cameraPreview" class="camera-preview" autoplay muted playsinline hidden></video>
+
+                            <div class="button-row">
+                                <button class="primary-button" id="startCameraButton">
+                                    Start Camera
+                                </button>
+                                <button class="secondary-button" id="stopCameraButton" disabled>
+                                    Stop Camera
+                                </button>
+                            </div>
+
+                            <p id="cameraMessage" class="empty-state">
+                                Camera is currently off.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- STUDENT APPEALS -->
+                <section class="section" id="student-appeals">
+
+                    <div class="content-card">
+                        <h3>Submit Attendance Appeal</h3>
+                        <p class="empty-state">
+                            Select an absent attendance record from your dashboard
+                            to submit an appeal.
+                        </p>
+
+                        <div id="appealFormContainer" hidden>
+                            <p id="appealRecordLabel" class="muted"></p>
+
+                            <form id="appealForm">
+                                <input type="hidden" id="appealAttendanceRecordId">
+
+                                <div class="form-group">
+                                    <label for="appealReason">Reason for Appeal</label>
+                                    <textarea id="appealReason" maxlength="2000" required
+                                        placeholder="Explain why you are appealing this attendance record."></textarea>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="appealDocument">
+                                        Supporting Document (Optional)
+                                    </label>
+                                    <input type="file" id="appealDocument" accept=".pdf,.jpg,.jpeg,.png">
+                                    <small class="muted">
+                                        Accepted formats: PDF, JPG and PNG.
+                                    </small>
+                                </div>
+
+                                <div class="button-row">
+                                    <button type="submit" class="primary-button" id="submitAppealButton">
+                                        Submit Appeal
+                                    </button>
+                                    <button type="button" class="secondary-button" id="cancelAppealButton">
+                                        Cancel
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="content-card">
+                        <h3>My Submitted Appeals</h3>
+                        <div id="myAppealsContainer">
+                            <p class="empty-state">Your appeals will appear here.</p>
+                        </div>
+                    </div>
+
+                </section>
+
+                <!-- LECTURER MANAGE SESSIONS -->
+                <section class="section" id="lecturer-sessions">
+                    <div class="content-card">
+                        <h3>Manage Sessions</h3>
+                        <p class="empty-state">
+                            Start and manage attendance sessions for your assigned classes.
+                        </p>
+
+                        <div id="sectionsMessage" class="empty-state">
+                            Loading your sections...
+                        </div>
+
+                        <div id="sectionsContainer"></div>
+                    </div>
+
+                    <!-- RECENT SESSIONS -->
+                    <div class="content-card">
+                        <h3>Recent Sessions</h3>
+
+                        <p class="empty-state">
+                            View recent attendance sessions across all your assigned classes.
+                        </p>
+
+                        <div id="lecturerRecentSessionsMessage" class="empty-state">
+                            Loading recent sessions...
+                        </div>
+
+                        <div id="lecturerRecentSessionsContainer"></div>
+                    </div>
+                </section>
+
+                <!-- LECTURER Attendance RECORDS -->
+                <section class="section" id="lecturer-students">
+                    <div class="content-card">
+                        <h3>Attendance Records</h3>
+                        <p class="empty-state">
+                            Select a class to view its enrolled students and attendance.
+                        </p>
+
+                        <select id="lecturerSectionSelect" class="record-select">
+                            <option value="">Loading your classes...</option>
+                        </select>
+
+                        <div id="lecturerRecordsMessage" class="empty-state">
+                            Select a class to view Attendance Records.
+                        </div>
+
+                        <div id="lecturerRecordsContainer"></div>
+                    </div>
+                </section>
+
+
+                <!-- LECTURER APPEALS -->
+                <section class="section" id="lecturer-appeals">
+                    <div class="content-card">
+                        <h3>Review Appeals</h3>
+                        <div id="lecturerAppealsContainer">
+                            <p class="empty-state">Loading submitted appeals...</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- LECTURER PASSKEY RESETS -->
+                <section class="section" id="lecturer-passkey-resets">
+                    <div class="content-card">
+                        <h3>Passkey Reset Requests</h3>
+                        <p class="muted">
+                            Students ask for a reset when they change or lose their device.
+                            Approving deletes their passkey so they can register a new one.
+                        </p>
+                        <div id="passkeyResetsContainer">
+                            <p class="empty-state">Loading reset requests...</p>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="/js/dashboard.js"></script>
+
+</body>
+
+</html>

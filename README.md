@@ -44,7 +44,7 @@ First, create each user under **Authentication > Users** with an email and passw
 
 | Collection | Document ID | Fields |
 |---|---|---|
-| `users` (lecturer) | Staff ID, e.g. `L001` | `email`, `full_name`, `user_role` = `lecturer` |
+| `users` (lecturer) | Staff ID, e.g. `00000001` | `email`, `full_name`, `user_role` = `lecturer` |
 | `users` (student) | Student ID, e.g. `20000001` | `email`, `full_name`, `user_role` = `student` |
 | `courses` | Course code, e.g. `CSC3024` | `course_name` |
 | `sections` | e.g. `CSC3024-L1` | `course_id`, `lecturer_id`, `class_type`, `group_number`, `semester` |

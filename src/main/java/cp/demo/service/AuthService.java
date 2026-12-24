@@ -1,3 +1,4 @@
+
 package cp.demo.service;
 
 import cp.demo.exception.ApiException;
@@ -13,16 +14,7 @@ import org.springframework.stereotype.Service;
 import java.util.Map;
 
 /**
- * REFACTOR NOTE (new class)
- *
- * Every controller used to contain its own copy of "read the Bearer token,
- * verify it with Firebase, find the user, check the role". That is business
- * logic, so it now lives here.
- *
- * There are several require...() methods on purpose. Each controller used to
- * throw different exceptions and messages, and the front end may show those
- * messages, so each method keeps the original wording and exception type
- * of the controller it came from. Behaviour is unchanged.
+ * Handles Firebase authentication and user role verification.
  */
 @Service
 public class AuthService {
@@ -33,16 +25,13 @@ public class AuthService {
         this.userRepository = userRepository;
     }
 
-    // ------------------------------------------------------------------
-    // Small helpers shared by all methods below.
-    // ------------------------------------------------------------------
-
+    // Checks whether the Authorization header contains a Bearer token.
     private static boolean isBearer(String authorization) {
         return authorization != null
                 && authorization.startsWith("Bearer ");
     }
 
-    // Verify the Firebase ID token and return the email stored inside it.
+    // Verifies the Firebase ID token and retrieves the account email.
     private static String emailFromToken(String authorization)
             throws FirebaseAuthException {
 
@@ -51,14 +40,11 @@ public class AuthService {
                 .getEmail();
     }
 
-    // ------------------------------------------------------------------
-    // Moved from AuthController
-    // ------------------------------------------------------------------
-
-    // Used by the login page: turn a Sunway ID into the account email.
+    // Retrieves the registered email associated with a Sunway ID.
     public String lookupEmailBySunwayId(String sunwayId)
             throws Exception {
 
+        // Rejects an empty or missing Sunway ID.
         if (sunwayId == null || sunwayId.isBlank()) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
@@ -72,6 +58,7 @@ public class AuthService {
 
         String email = user.getEmail();
 
+        // Prevents login when the registered account has no email.
         if (email == null || email.isBlank()) {
             throw new ApiException(
                     HttpStatus.UNAUTHORIZED,
@@ -81,10 +68,11 @@ public class AuthService {
         return email;
     }
 
-    // Used after login: confirm the token and return email, role and name.
+    // Verifies the login token and returns the user's account details.
     public Map<String, String> verifySession(String authorization)
             throws Exception {
 
+        // Requires a valid Authorization header.
         if (!isBearer(authorization)) {
             throw new ApiException(
                     HttpStatus.UNAUTHORIZED, "Missing login token.");
@@ -92,6 +80,7 @@ public class AuthService {
 
         String email = emailFromToken(authorization);
 
+        // Ensures the verified Firebase token contains an email.
         if (email == null || email.isBlank()) {
             throw new ApiException(
                     HttpStatus.UNAUTHORIZED,
@@ -106,6 +95,7 @@ public class AuthService {
         String role = user.getUserRole();
         String name = user.getFullName();
 
+        // Allows access only to registered student and lecturer roles.
         if (!"student".equals(role) && !"lecturer".equals(role)) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN, "Invalid account role.");
@@ -117,10 +107,7 @@ public class AuthService {
                 "name", name == null ? "" : name);
     }
 
-    // ------------------------------------------------------------------
-    // Moved from WebAuthnController (any logged-in user)
-    // ------------------------------------------------------------------
-
+    // Retrieves the user associated with any authenticated account.
     public User requireUser(String authorization) throws Exception {
 
         if (!isBearer(authorization)) {
@@ -139,10 +126,7 @@ public class AuthService {
                         "User account was not found."));
     }
 
-    // ------------------------------------------------------------------
-    // Moved from AttendanceController (student who scans the QR code)
-    // ------------------------------------------------------------------
-
+    // Verifies that the authenticated account belongs to a student checking in.
     public User requireCheckInStudent(String authorization)
             throws Exception {
 
@@ -162,6 +146,7 @@ public class AuthService {
                 .orElseThrow(() -> new SecurityException(
                         "Student account was not found."));
 
+        // Prevents lecturer accounts from submitting student check-ins.
         if (user.getUserRole() == null
                 || !user.getUserRole().equalsIgnoreCase("student")) {
 
@@ -172,10 +157,7 @@ public class AuthService {
         return user;
     }
 
-    // ------------------------------------------------------------------
-    // Moved from StudentAttendanceController (student attendance page)
-    // ------------------------------------------------------------------
-
+    // Verifies that the authenticated account has student access to attendance data.
     public User requireDashboardStudent(String authorization)
             throws Exception {
 
@@ -192,6 +174,7 @@ public class AuthService {
                         HttpStatus.UNAUTHORIZED,
                         "User account not found."));
 
+        // Restricts the student attendance dashboard to student accounts.
         if (!"student".equalsIgnoreCase(student.getUserRole())) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN, "Student access only.");
@@ -200,10 +183,7 @@ public class AuthService {
         return student;
     }
 
-    // ------------------------------------------------------------------
-    // Moved from SessionController (lecturer)
-    // ------------------------------------------------------------------
-
+    // Verifies that the authenticated account belongs to a lecturer.
     public User requireLecturer(String authorization) throws Exception {
 
         if (!isBearer(authorization)) {
@@ -220,6 +200,7 @@ public class AuthService {
                 .orElseThrow(() -> new SecurityException(
                         "User account not found."));
 
+        // Prevents student accounts from accessing lecturer functions.
         if (user.getUserRole() == null
                 || !user.getUserRole().equalsIgnoreCase("lecturer")) {
 

@@ -9,8 +9,6 @@ public class Session {
     private String sessionId;
     private String sectionId;
 
-    // REFACTOR NOTE: added so SessionService can check who owns a session
-    // using the Session model instead of reading raw Firestore fields.
     private String lecturerId;
 
     private Date startTime;

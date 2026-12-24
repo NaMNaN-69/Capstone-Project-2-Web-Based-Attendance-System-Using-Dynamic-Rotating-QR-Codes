@@ -8,7 +8,6 @@ public class Session {
 
     private String sessionId;
     private String sectionId;
-
     private String lecturerId;
 
     private Date startTime;

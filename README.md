@@ -1,6 +1,23 @@
 # Web-Based Attendance System Using Dynamic Rotating QR Codes
 
-Students check in by scanning a QR code that changes every 5.5 seconds, then verifying with a passkey (WebAuthn).
+# Live System Access
+
+The system may be running on my computer during the evaluation period. If it is online, you can access the live application using the link below.
+
+**Live Application:** https://unmanned-balancing-sprung.ngrok-free.dev/
+
+### Demo Test Accounts
+
+| Role | ID | Password |
+|---|---|---|
+| Student | 22028690 | 123456Oo |
+| Lecturer | 00000001 | 123456oO |
+
+The demo credentials above are for the live system only. If you run the project locally, you must create your own Firebase Authentication accounts and corresponding Firestore records.
+
+**Note:** The live system is only accessible while my computer, Spring Boot application and ngrok tunnel are running. If the link is unavailable, please follow the setup instructions below to run the system locally.
+
+Students check in by scanning the lecturer's QR code, which changes every 5.5 seconds, and completing passkey verification (WebAuthn).
 
 Built with Java 17, Spring Boot, Firebase Authentication, Cloud Firestore, HTML, CSS and JavaScript.
 
@@ -36,11 +53,34 @@ Get your domain from the ngrok dashboard (for example, `your-name.ngrok-free.dev
 
 Make sure all three settings use the same domain.
 
+### Getting an ngrok domain
+
+1. Create an account at [ngrok](https://ngrok.com/).
+2. Download and install ngrok.
+3. Open the ngrok dashboard and obtain your free static domain.
+4. Configure your ngrok authentication token by following the instructions in the ngrok dashboard.
+5. Use your assigned domain to replace `YOUR-DOMAIN` in the three configuration settings above.
+6. Add the same domain under Firebase Authentication > Settings > Authorized domains.
+
+The domain must match across the ngrok command, Spring Boot configuration and WebAuthn configuration.
+
 ## 3. Add starting data
 
 The system has no admin page, so add these records manually.
 
 First, create each user under **Authentication > Users** with an email and password. Then add the corresponding Firestore documents below. Field names must match exactly.
+
+### Creating the Firestore database
+
+1. Open the [Firebase console](https://console.firebase.google.com/) and select your project.
+2. Navigate to **Build > Firestore Database**.
+3. Create a Firestore database and select a suitable location.
+4. After creating the database, manually add the required collections and documents listed below.
+5. Make sure the document IDs and field names match the examples in the table.
+
+The system uses the following Firestore collections: `users`, `courses`, `sections` and `enrollments`. Each document must contain the fields required by the application.
+
+**Note:** The document ID is used as the record identifier and is not stored as a separate field unless specified. For example, the section ID is the document ID of a document in the `sections` collection.
 
 | Collection | Document ID | Fields |
 |---|---|---|
@@ -92,7 +132,11 @@ ngrok http --url=YOUR-DOMAIN 8080
 
 Replace `YOUR-DOMAIN` with the domain configured in Step 2.
 
-Open `https://YOUR-DOMAIN` in your browser. Use this address instead of `localhost` when testing passkey functionality on other devices.
+Open `https://YOUR-DOMAIN` in your browser. Use your own ngrok domain rather than the developer's domain.
+
+**Alternative: Local testing**
+
+If ngrok is unavailable, the application can still be accessed locally through `http://localhost:8080` on the computer running the server. You can test the application locally, but WebAuthn operations on other devices may not work because localhost refers to the device itself and does not provide a shared HTTPS address. A QR code scanner can be used to read the QR content for inspection, but it does not replace the HTTPS requirement.
 
 ## 5. Try it
 

@@ -1,3 +1,4 @@
+
 package cp.demo.repository;
 
 import com.google.cloud.firestore.DocumentReference;
@@ -10,11 +11,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * All Firestore access for the "qrTokens" collection.
- * Each session has exactly one token document, and the document id is the
- * session id.
- */
 @Repository
 public class QrTokenRepository {
 
@@ -26,10 +22,12 @@ public class QrTokenRepository {
         this.db = db;
     }
 
+    // Uses the session ID as the QR token document ID.
     private DocumentReference reference(String sessionId) {
         return db.collection(COLLECTION).document(sessionId);
     }
 
+    // Retrieves the QR token associated with a session.
     public Optional<QrToken> findBySessionId(String sessionId)
             throws Exception {
 
@@ -56,11 +54,11 @@ public class QrTokenRepository {
         reference(sessionId).set(data).get();
     }
 
-    // Blanks the token so it can no longer be used. Does nothing when the
-    // session has no token document.
+    // Invalidates the current token so it can no longer be used.
     public void invalidate(String sessionId) throws Exception {
         DocumentReference reference = reference(sessionId);
 
+        // Update the document only when the session has an existing token.
         if (reference.get().get().exists()) {
             reference.update(
                     "qr_token", "",

@@ -1,102 +1,102 @@
-// lecturer-appeals.js — lecturer's "Review Appeals" tab: read student appeals and approve / reject them.
+// Handles lecturer appeal review.
 
-import { apiRequest } from "./api.js"; // sends requests to the backend
-import { // helpers from utils.js
-    $, // getElementById shortcut
-    el, // element creator
-    makeEmpty, // grey "empty" paragraph
-    formatDate, // readable date
-    getAppealStatusClass, // appeal status -> badge colour
-    createDocumentLink // "View supporting document" link
+import { apiRequest } from "./api.js";
+import {
+    $,
+    el,
+    makeEmpty,
+    formatDate,
+    getAppealStatusClass,
+    createDocumentLink
 } from "./utils.js";
 
-export async function loadLecturerAppeals() { // loads and shows all appeals sent to this lecturer
-    const container = $("lecturerAppealsContainer"); // where appeal cards go
+export async function loadLecturerAppeals() {
+    const container = $("lecturerAppealsContainer");
 
-    container.replaceChildren(makeEmpty("Loading submitted appeals...")); // temporary loading text
+    container.replaceChildren(makeEmpty("Loading submitted appeals..."));
 
     try {
-        const appeals = await apiRequest("/api/appeals/lecturer"); // GET appeals for this lecturer's classes
+        const appeals = await apiRequest("/api/appeals/lecturer");
 
-        container.innerHTML = ""; // clear the loading text
+        container.innerHTML = "";
 
-        if (!Array.isArray(appeals) || appeals.length === 0) { // nothing to review
-            container.appendChild( // show an empty message
-                makeEmpty("There are no appeals awaiting review.") // empty-state text
+        if (!Array.isArray(appeals) || appeals.length === 0) {
+            container.appendChild(
+                makeEmpty("There are no appeals awaiting review.")
             );
-            return; // done
+            return;
         }
 
-        appeals.forEach(appeal => container.appendChild(createAppealCard(appeal))); // one card per appeal
+        appeals.forEach(appeal => container.appendChild(createAppealCard(appeal)));
 
-    } catch (error) { // request failed
-        container.textContent = error.message; // show the error
+    } catch (error) {
+        container.textContent = error.message;
     }
 }
 
-function createAppealCard(appeal) { // builds ONE appeal card with Approve/Reject (if still pending)
-    const card = el("div", "course-card"); // card container
+function createAppealCard(appeal) {
+    const card = el("div", "course-card");
 
     card.append(
-        el( // heading: student + section
+        el(
             "h3",
             "",
             `${appeal.studentName || "Student"} - ${appeal.sectionName || "Section"}`
         ),
-        el("p", "muted", appeal.appealReason || ""), // the student's reason
-        el("p", "muted", `Submitted: ${formatDate(appeal.submittedAt)}`) // when it was submitted
+        el("p", "muted", appeal.appealReason || ""),
+        el("p", "muted", `Submitted: ${formatDate(appeal.submittedAt)}`)
     );
 
-    if (appeal.supportingDocument) { // the student uploaded a file
-        card.appendChild( // add a link to it
-            createDocumentLink(appeal.supportingDocument, { marginBottom: "15px" }) // spacing below the link
+    if (appeal.supportingDocument) {
+        card.appendChild(
+            createDocumentLink(appeal.supportingDocument, { marginBottom: "15px" })
         );
     }
 
-    if (String(appeal.appealStatus).toLowerCase() === "pending") { // not decided yet
-        card.appendChild(createDecisionButtons(appeal.appealId)); // show Approve / Reject
-    } else { // already decided
-        card.appendChild( // just show the final status
-            el("p", getAppealStatusClass(appeal.appealStatus), appeal.appealStatus) // coloured badge
+    if (String(appeal.appealStatus).toLowerCase() === "pending") {
+        card.appendChild(createDecisionButtons(appeal.appealId));
+    } else {
+        card.appendChild(
+            el("p", getAppealStatusClass(appeal.appealStatus), appeal.appealStatus)
         );
     }
 
-    return card; // give the card back
+    return card;
 }
 
-function createDecisionButtons(appealId) { // builds the Approve + Reject buttons
-    const buttons = el("div", "button-row"); // row for both buttons
+function createDecisionButtons(appealId) {
+    const buttons = el("div", "button-row");
 
-    const approve = el("button", "primary-button", "Approve"); // Approve button
-    approve.addEventListener("click", () => reviewAppeal(appealId, "Approved")); // click -> approve
+    const approve = el("button", "primary-button", "Approve");
+    approve.addEventListener("click", () => reviewAppeal(appealId, "Approved"));
 
-    const reject = el("button", "danger-button", "Reject"); // Reject button (red)
-    reject.addEventListener("click", () => reviewAppeal(appealId, "Rejected")); // click -> reject
+    const reject = el("button", "danger-button", "Reject");
+    reject.addEventListener("click", () => reviewAppeal(appealId, "Rejected"));
 
-    buttons.append(approve, reject); // put both in the row
+    buttons.append(approve, reject);
 
-    return buttons; // give the row back
+    return buttons;
 }
 
-async function reviewAppeal(appealId, decision) { // sends the lecturer's decision to the backend
-    if (!confirm(`Are you sure you want to ${decision.toLowerCase()} this appeal?`)) { // ask for confirmation
-        return; // lecturer pressed Cancel
+async function reviewAppeal(appealId, decision) {
+    if (!confirm(`Are you sure you want to ${decision.toLowerCase()} this appeal?`)) {
+        return;
     }
 
     try {
-        await apiRequest( // POST the decision
-            `/api/appeals/${encodeURIComponent(appealId)}/decision`, // which appeal
+        await apiRequest(
+            `/api/appeals/${encodeURIComponent(appealId)}/decision`,
             {
-                method: "POST", // update
-                body: JSON.stringify({ decision }) // "Approved" or "Rejected"
+                method: "POST",
+                body: JSON.stringify({ decision })
             }
         );
 
-        alert(`Appeal ${decision.toLowerCase()}.`); // success message
+        alert(`Appeal ${decision.toLowerCase()}.`);
 
-        await loadLecturerAppeals(); // refresh the list so the status updates
+        await loadLecturerAppeals();
 
-    } catch (error) { // request failed
-        alert(error.message); // tell the lecturer
+    } catch (error) {
+        alert(error.message);
     }
 }

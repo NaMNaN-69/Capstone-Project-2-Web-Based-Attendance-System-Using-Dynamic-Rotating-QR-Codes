@@ -41,7 +41,7 @@ public class SessionService {
         this.attendanceService = attendanceService;
     }
 
-    // Get sections assigned to the logged-in lecturer.
+    // Retrieves the sections assigned to the logged-in lecturer, including any active session IDs.
     public List<Map<String, Object>> getMySections(
             String authorization) throws Exception {
 
@@ -61,6 +61,7 @@ public class SessionService {
             item.put("groupNumber", section.getGroupNumber());
             item.put("semester", section.getSemester());
 
+            // Return null when the section does not currently have an active session.
             item.put(
                     "activeSessionId",
                     sessionRepository
@@ -73,7 +74,7 @@ public class SessionService {
         return result;
     }
 
-    // Create a session for one of the lecturer's assigned sections.
+    // Creates an attendance session for a section assigned to the logged-in lecturer.
     public Map<String, Object> createSession(
             String authorization,
             String sectionId) throws Exception {
@@ -91,19 +92,21 @@ public class SessionService {
                         HttpStatus.NOT_FOUND,
                         "Section not found."));
 
+        // Prevent lecturers from creating sessions for sections assigned to someone else.
         if (!lecturer.getId().equals(section.getLecturerId())) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "You are not assigned to this section.");
         }
 
+        // Only one active attendance session is allowed for a section at a time.
         if (sessionRepository.findActiveSessionId(sectionId).isPresent()) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "This section already has an active session.");
         }
 
-        // Create the session first, then its first QR token.
+        // Generate a unique ID and save the new open session with its start time.
         String sessionId = UUID.randomUUID().toString();
 
         sessionRepository.createOpenSession(
@@ -112,6 +115,7 @@ public class SessionService {
                 lecturer.getId(),
                 new Date());
 
+        // Create the first QR token so students can begin scanning the session QR code.
         qrTokenService.rotateToken(sessionId);
 
         // Initialize Absent attendance records for enrolled students.
@@ -123,7 +127,7 @@ public class SessionService {
 
         } catch (Exception e) {
 
-            // Prevent an incomplete session from remaining active.
+            // Close the session if attendance initialization fails, preventing an incomplete session from remaining active.
             try {
                 qrTokenService.closeSession(sessionId);
             } catch (Exception closeException) {
@@ -144,7 +148,7 @@ public class SessionService {
         return result;
     }
 
-    // Close a session belonging to the logged-in lecturer.
+    // Closes an attendance session after confirming that it belongs to the logged-in lecturer.
     public Map<String, Object> closeSession(
             String authorization,
             String sessionId) throws Exception {
@@ -161,12 +165,14 @@ public class SessionService {
 
         Session session = optionalSession.get();
 
+        // Prevent a lecturer from closing a session created by another lecturer.
         if (!lecturer.getId().equals(session.getLecturerId())) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "You are not allowed to close this session.");
         }
 
+        // The QR token is invalidated as part of closing the session.
         qrTokenService.closeSession(sessionId);
 
         Map<String, Object> result = new HashMap<>();

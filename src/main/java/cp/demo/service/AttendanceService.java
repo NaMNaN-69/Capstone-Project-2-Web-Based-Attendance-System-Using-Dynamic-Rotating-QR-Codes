@@ -64,11 +64,7 @@ public class AttendanceService {
                 this.sectionRepository = sectionRepository;
         }
 
-        // ------------------------------------------------------------------
-        // Student check-in
-        // ------------------------------------------------------------------
-
-        // Student scans the QR code.
+        // Authenticates the student and creates a pending check-in after the QR token is validated.
         public Map<String, Object> scanQrCode(
                         String authorization,
                         String sessionId,
@@ -83,18 +79,20 @@ public class AttendanceService {
                                         "Session ID and QR token are required.");
                 }
 
+                // The pending service performs the session, QR token and enrolment checks.
                 String pendingId = pendingService.createPendingCheckin(
                                 sessionId,
                                 token,
                                 student.getId());
 
+                // The browser uses this ID to continue with the passkey verification step.
                 return Map.of(
                                 "pendingId", pendingId,
                                 "redirectUrl", "/pending-checkin.html?id=" + pendingId,
                                 "expiresIn", 30);
         }
 
-        // Return pending check-in details.
+        // Returns pending check-in details after confirming that the pending record belongs to the student.
         public Map<String, Object> getPendingCheckin(
                         String authorization,
                         String pendingId) throws Exception {
@@ -106,12 +104,8 @@ public class AttendanceService {
                                 student.getId());
         }
 
-        // ------------------------------------------------------------------
-        // Ownership checks (shared by every lecturer method below)
-        // ------------------------------------------------------------------
-
-        // Returns the session, or throws if it does not exist or belongs to a
-        // different lecturer. deniedMessage is shown in the second case.
+        // Finds a session and confirms that it belongs to the lecturer making the request.
+        // The supplied message is used when the session belongs to another lecturer.
         private Session requireOwnedSession(
                         User lecturer,
                         String sessionId,
@@ -128,8 +122,8 @@ public class AttendanceService {
                 return session;
         }
 
-        // Returns the section, or throws if it does not exist or is taught by a
-        // different lecturer. deniedMessage is shown in the second case.
+        // Finds a section and confirms that it is assigned to the lecturer making the request.
+        // The supplied message is used when the section belongs to another lecturer.
         private Section requireOwnedSection(
                         User lecturer,
                         String sectionId,
@@ -146,11 +140,7 @@ public class AttendanceService {
                 return section;
         }
 
-        // ------------------------------------------------------------------
-        // Session attendance
-        // ------------------------------------------------------------------
-
-        // Create initial Absent records for enrolled students.
+        // Creates an initial Absent attendance record for every student enrolled in the section.
         public void initializeSessionAttendance(
                         String sessionId,
                         String sectionId) throws Exception {
@@ -159,6 +149,7 @@ public class AttendanceService {
 
                 for (String studentId : studentIds) {
 
+                        // Avoid creating a second record if one already exists for this student and session.
                         if (attendanceRecordRepository.existsForStudentAndSession(
                                         studentId, sessionId)) {
                                 continue;
@@ -175,7 +166,7 @@ public class AttendanceService {
                 }
         }
 
-        // Live session: mark Present.
+        // Allows a lecturer to mark a student Present during an open session.
         public void markStudentPresent(
                         String authorization,
                         String sessionId,
@@ -184,7 +175,7 @@ public class AttendanceService {
                 updateAttendance(authorization, sessionId, studentId, "Present", true);
         }
 
-        // Live session: mark Absent.
+        // Allows a lecturer to mark a student Absent during an open session.
         public void markStudentAbsent(
                         String authorization,
                         String sessionId,
@@ -193,8 +184,8 @@ public class AttendanceService {
                 updateAttendance(authorization, sessionId, studentId, "Absent", true);
         }
 
-        // Recent session: manually update Present, Absent or Excused.
-        // This also works after the session has closed.
+        // Allows a lecturer to manually set Present, Absent or Excused for a recent session.
+        // Unlike the live-session actions, this method also supports sessions that have closed.
         public void updateManualAttendance(
                         String authorization,
                         String sessionId,
@@ -205,13 +196,10 @@ public class AttendanceService {
         }
 
         /*
-         * Shared attendance update logic.
+         * Handles the shared checks and update for all lecturer attendance changes.
          *
-         * requireOpenSession = true:
-         * Used by the live-session Present and Absent actions.
-         *
-         * requireOpenSession = false:
-         * Used by Recent Sessions, including sessions that are closed.
+         * When requireOpenSession is true, the session must still be open.
+         * When it is false, the lecturer can update attendance after the session has closed.
          */
         private void updateAttendance(
                         String authorization,
@@ -227,6 +215,7 @@ public class AttendanceService {
                                 sessionId,
                                 "You are not authorised to manage this session.");
 
+                // Live-session attendance changes are not allowed after the session closes.
                 if (requireOpenSession
                                 && !"open".equalsIgnoreCase(session.getSessionStatus())) {
 
@@ -234,6 +223,7 @@ public class AttendanceService {
                                         "This session is already closed.");
                 }
 
+                // Check enrolment before changing the attendance record.
                 Set<String> enrolledStudents = enrollmentRepository.findStudentIdsBySectionId(
                                 session.getSectionId());
 
@@ -248,7 +238,7 @@ public class AttendanceService {
                                 status);
         }
 
-        // Retrieve the attendance roster for a session.
+        // Retrieves the enrolled students and their attendance statuses for a lecturer's session.
         public Map<String, Object> getSessionAttendance(
                         String authorization,
                         String sessionId) throws Exception {
@@ -269,10 +259,12 @@ public class AttendanceService {
 
                         User student = userRepository.findById(studentId).orElse(null);
 
+                        // Skip missing user records rather than returning incomplete student details.
                         if (student == null) {
                                 continue;
                         }
 
+                        // If no attendance record is found, display the default status as Absent.
                         String attendanceStatus = attendanceRecordRepository
                                         .findStatusForStudentAndSession(studentId, sessionId)
                                         .orElse("Absent");
@@ -296,11 +288,7 @@ public class AttendanceService {
                 return result;
         }
 
-        // ------------------------------------------------------------------
-        // Section reports
-        // ------------------------------------------------------------------
-
-        // Retrieve attendance summaries for all students in a section.
+        // Retrieves attendance summaries for all enrolled students in a section.
         public Map<String, Object> getSectionStudentRecords(
                         String authorization,
                         String sectionId) throws Exception {
@@ -328,6 +316,7 @@ public class AttendanceService {
 
                         int presentSessions = 0;
 
+                        // Count the sessions whose attendance status qualifies as attended.
                         for (String sessionId : sessionIds) {
 
                                 if (attendanceRecordRepository
@@ -361,8 +350,7 @@ public class AttendanceService {
                 return result;
         }
 
-        // Retrieve sessions belonging to a section assigned to this lecturer,
-        // newest first.
+        // Retrieves the sessions for a section assigned to the lecturer, with the newest session first.
         public List<Map<String, Object>> getSectionSessions(
                         String authorization,
                         String sectionId) throws Exception {
@@ -382,6 +370,7 @@ public class AttendanceService {
 
                         Optional<Session> optionalSession = sessionRepository.findById(sessionId);
 
+                        // Ignore session IDs that no longer have a corresponding session document.
                         if (optionalSession.isEmpty()) {
                                 continue;
                         }
@@ -398,7 +387,7 @@ public class AttendanceService {
                         sessions.add(item);
                 }
 
-                // Newest first. Sessions without a date go last.
+                // Sort by date in descending order; sessions without a date are placed at the end.
                 sessions.sort(Comparator.comparing(
                                 (Map<String, Object> item) -> (Date) item.get("sessionDate"),
                                 Comparator.nullsLast(Comparator.<Date>reverseOrder())));
@@ -406,7 +395,8 @@ public class AttendanceService {
                 return sessions;
         }
 
-        // Percentage rounded to 2 decimals, or null when there are no sessions.
+        // Calculates the attendance percentage to two decimal places.
+        // Returns null when there are no sessions to calculate.
         private Double calculatePercentage(int present, int total) {
                 return total == 0
                                 ? null

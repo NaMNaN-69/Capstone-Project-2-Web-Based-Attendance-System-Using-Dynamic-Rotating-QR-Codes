@@ -10,13 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * REFACTOR NOTE
- *
- * Before: about 200 lines that queried Firestore (enrollments, sections,
- * courses, sessions, attendance records) and calculated percentages.
- * After: the calculation is in StudentAttendanceService and the queries are
- * in repositories. This controller only calls the service and returns the
- * result or the error response. The JSON response is identical.
+ * Handles student attendance summaries and dashboard information.
  */
 @RestController
 @RequestMapping("/api/attendance")
@@ -30,6 +24,7 @@ public class StudentAttendanceController {
         this.studentAttendanceService = studentAttendanceService;
     }
 
+    // Retrieves attendance information for the logged-in student.
     @GetMapping("/my-classes")
     public ResponseEntity<?> getMyClassAttendance(
             @RequestHeader("Authorization") String authorization) {

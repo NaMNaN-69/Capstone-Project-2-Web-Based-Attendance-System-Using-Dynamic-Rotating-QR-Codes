@@ -21,16 +21,16 @@ import { loadLecturerStudentRecords } from "./dashboard/lecturer-records.js"; //
 import { loadLecturerAppeals } from "./dashboard/lecturer-appeals.js"; // lecturer: review appeals
 import { initPasskeyResetButton, loadPasskeyResetRequests } from "./dashboard/passkey-reset.js"; // student reset button + lecturer reset tab
 
-// =====================================================
-// MENUS (onShow runs every time the section is opened)
-// =====================================================
+// DASHBOARD MENUS
 
+// Define the navigation options and actions available to students.
 const studentMenu = [ // sidebar buttons for students
     { label: "Dashboard", id: "student-dashboard", onShow: loadStudentAttendance }, // id = <section id> in the HTML
     { label: "Check In", id: "student-checkin" }, // nothing to load
     { label: "My Appeals", id: "student-appeals", onShow: loadMyAppeals } // load appeals when opened
 ];
 
+// Define the navigation options and actions available to lecturers.
 const lecturerMenu = [ // sidebar buttons for lecturers
     {
         label: "Manage Sessions",
@@ -45,6 +45,7 @@ const lecturerMenu = [ // sidebar buttons for lecturers
     { label: "Passkey Resets", id: "lecturer-passkey-resets", onShow: loadPasskeyResetRequests } // students waiting for a passkey reset
 ];
 
+// Store the menu and welcome description for each user role.
 const roleConfig = { // everything that differs between the two roles
     student: {
         menu: studentMenu, // student sidebar
@@ -56,10 +57,9 @@ const roleConfig = { // everything that differs between the two roles
     }
 };
 
-// =====================================================
 // LOAD DASHBOARD AND IDENTIFY USER ROLE
-// =====================================================
 
+// Retrieve the user's role and display the appropriate dashboard.
 async function loadDashboard(firebaseUser) { // after login: ask the backend who this is, then build the right dashboard
     try {
         setCurrentUser(firebaseUser); // so apiRequest can attach their token
@@ -106,15 +106,16 @@ async function loadDashboard(firebaseUser) { // after login: ask the backend who
     }
 }
 
-// =====================================================
 // EVENT LISTENERS
-// =====================================================
 
+// Initialise the student appeal form and check-in camera controls.
 initAppealForm(loadStudentAttendance); // wire the appeal form; refresh the dashboard after a successful appeal
 initCheckin(); // wire the Start/Stop camera buttons
 
+// Handle the mobile navigation menu button.
 $("mobileMenuButton").addEventListener("click", toggleSidebar); // ☰ button opens/closes the sidebar on mobile
 
+// Log out the current user and stop the camera before leaving the dashboard.
 $("logoutButton").addEventListener("click", async () => { // Log Out button
     try {
         stopCamera(); // make sure the camera is off
@@ -130,10 +131,9 @@ $("logoutButton").addEventListener("click", async () => { // Log Out button
     }
 });
 
-// =====================================================
 // FIREBASE AUTHENTICATION
-// =====================================================
 
+// Check the Firebase login state and load the dashboard for authenticated users.
 onAuthStateChanged(auth, firebaseUser => { // runs on page load and whenever login state changes
     if (!firebaseUser) { // not logged in
         window.location.href = "/login.html"; // send to login

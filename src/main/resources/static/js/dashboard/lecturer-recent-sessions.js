@@ -1,302 +1,294 @@
-// lecturer-recent-sessions.js — lecturer's "Manage Sessions" tab (bottom part): past sessions, edit attendance, export PDF.
+// Handles recent attendance sessions and attendance report export.
 
-import { apiRequest } from "./api.js"; // sends requests to the backend
-import { // helpers from utils.js
-    $, // getElementById shortcut
-    el, // element creator
-    formatDate, // readable date
-    getStatusClass, // status -> badge colour
-    sectionLabel, // "CSC1 - G1" label
-    createTable // empty table builder
+import { apiRequest } from "./api.js";
+import {
+    $,
+    el,
+    formatDate,
+    getStatusClass,
+    sectionLabel,
+    createTable
 } from "./utils.js";
-import { generateSessionPdf } from "./pdf-export.js"; // builds the printable report
+import { generateSessionPdf } from "./pdf-export.js";
 
-const STATUS_OPTIONS = ["Present", "Excused", "Absent"]; // choices in the "Change Status" dropdown
+const STATUS_OPTIONS = ["Present", "Excused", "Absent"]; // Available attendance statuses.
 
-export async function loadLecturerRecentSessions() { // loads all sessions of all sections, newest first
-    const message = $("lecturerRecentSessionsMessage"); // status text above the list
-    const container = $("lecturerRecentSessionsContainer"); // where session cards go
+export async function loadLecturerRecentSessions() {
+    const message = $("lecturerRecentSessionsMessage");
+    const container = $("lecturerRecentSessionsContainer");
 
-    message.textContent = "Loading recent sessions..."; // feedback
-    container.innerHTML = ""; // clear old cards
+    message.textContent = "Loading recent sessions...";
+    container.innerHTML = "";
 
     try {
-        const sections = await apiRequest("/api/sessions/my-sections"); // GET the lecturer's sections
+        const sections = await apiRequest("/api/sessions/my-sections");
 
-        if (!Array.isArray(sections) || sections.length === 0) { // none assigned
-            message.textContent = "No assigned classes were found."; // tell the lecturer
-            return; // done
+        if (!Array.isArray(sections) || sections.length === 0) {
+            message.textContent = "No assigned classes were found.";
+            return;
         }
 
-        const sessionsPerSection = await Promise.all( // fetch every section's sessions at the same time (faster)
-            sections.map(async section => { // for each section…
-                const sessions = await apiRequest( // GET that section's sessions
+        const sessionsPerSection = await Promise.all(
+            sections.map(async section => {
+                const sessions = await apiRequest(
                     `/api/attendance/section/${encodeURIComponent(section.sectionId)}/sessions`
                 );
 
-                return (sessions || []).map(session => ({ // add the section info onto each session
-                    ...session, // keep the session fields
-                    courseId: section.courseId, // which course
-                    groupNumber: section.groupNumber, // which group
-                    classType: section.classType, // lecture / tutorial
-                    semester: section.semester // which semester
+                return (sessions || []).map(session => ({
+                    ...session,
+                    courseId: section.courseId,
+                    groupNumber: section.groupNumber,
+                    classType: section.classType,
+                    semester: section.semester
                 }));
             })
         );
 
-        const allSessions = sessionsPerSection.flat(); // merge the per-section arrays into one list
+        const allSessions = sessionsPerSection.flat();
 
-        allSessions.sort( // sort newest first
+        allSessions.sort(
             (a, b) =>
-                new Date(b.sessionDate || 0) - new Date(a.sessionDate || 0) // later date goes first
+                new Date(b.sessionDate || 0) - new Date(a.sessionDate || 0)
         );
 
-        if (allSessions.length === 0) { // no sessions yet
-            message.textContent = "There are no previous sessions yet."; // tell the lecturer
-            return; // done
+        if (allSessions.length === 0) {
+            message.textContent = "There are no previous sessions yet.";
+            return;
         }
 
-        message.textContent = // show how many were found
+        message.textContent =
             `${allSessions.length} session(s) found across your assigned classes.`;
 
-        allSessions.forEach(session => { // one card per session
-            container.appendChild(createSessionCard(session)); // build + add the card
+        allSessions.forEach(session => {
+            container.appendChild(createSessionCard(session));
         });
 
-    } catch (error) { // request failed
-        message.textContent = // show the error
+    } catch (error) {
+        message.textContent =
             error.message || "Failed to load recent sessions.";
     }
 }
 
-async function fetchSessionStudents(sessionId) { // gets the student list (with statuses) of one session
-    const response = await apiRequest( // GET the session's attendance
+async function fetchSessionStudents(sessionId) {
+    const response = await apiRequest(
         `/api/attendance/sessions/${encodeURIComponent(sessionId)}`
     );
 
-    return Array.isArray(response) // backend may return an array directly…
-        ? response // …use it as is
-        : response.students || // …or an object with students
-        response.records || // …or records
-        response.attendanceRecords || // …or attendanceRecords
-        []; // nothing found
+    return Array.isArray(response)
+        ? response
+        : response.students ||
+        response.records ||
+        response.attendanceRecords ||
+        [];
 }
 
-// -----------------------------------------------------
-// Session card
-// -----------------------------------------------------
+function createSessionCard(session) {
+    const card = el("div", "course-card");
 
-function createSessionCard(session) { // builds ONE session card (info + View Attendance + Export PDF)
-    const card = el("div", "course-card"); // card container
-
-    const title = el("strong", "", sectionLabel(session)); // e.g. "CSC1024 - G1"
-    const date = el("p", "muted", `Date: ${formatDate(session.sessionDate)}`); // session date
-    const id = el("p", "muted", `Session ID: ${session.sessionId}`); // session id
-    const status = el( // open / closed
+    const title = el("strong", "", sectionLabel(session));
+    const date = el("p", "muted", `Date: ${formatDate(session.sessionDate)}`);
+    const id = el("p", "muted", `Session ID: ${session.sessionId}`);
+    const status = el(
         "p",
         "muted",
         `Session status: ${session.sessionStatus || "Unknown"}`
     );
 
-    const details = el("div", "session-attendance-details"); // hidden area that shows the student table
-    details.hidden = true; // collapsed by default
+    const details = el("div", "session-attendance-details");
+    details.hidden = true;
 
-    const detailsMessage = el("p", "muted"); // message inside the area ("Loading...", counts)
-    const studentsContainer = el("div"); // where the table goes
+    const detailsMessage = el("p", "muted");
+    const studentsContainer = el("div");
 
-    details.append(detailsMessage, studentsContainer); // put both inside the area
+    details.append(detailsMessage, studentsContainer);
 
-    const actions = el("div", "button-row"); // row for the two buttons
+    const actions = el("div", "button-row");
     actions.append(
-        createViewButton(session, details, detailsMessage, studentsContainer), // View/Hide Attendance
-        createExportButton(session) // Export PDF
+        createViewButton(session, details, detailsMessage, studentsContainer),
+        createExportButton(session)
     );
 
-    card.append(title, date, id, status, actions, details); // assemble the card
+    card.append(title, date, id, status, actions, details);
 
-    return card; // give the card back
+    return card;
 }
 
-function createViewButton(session, details, detailsMessage, studentsContainer) { // the "View Attendance" toggle button
-    const button = el("button", "primary-button", "View Attendance"); // the button
-    button.type = "button"; // plain button
+function createViewButton(session, details, detailsMessage, studentsContainer) {
+    const button = el("button", "primary-button", "View Attendance");
+    button.type = "button";
 
-    let loaded = false; // true once the table was loaded successfully (so we don't reload)
-    let loading = false; // true while a request is running (prevents double requests)
+    let loaded = false;
+    let loading = false;
 
-    button.addEventListener("click", async () => { // when clicked
-        if (!details.hidden) { // the table is currently visible
-            details.hidden = true; // hide it
-            button.textContent = "View Attendance"; // reset label
-            return; // done
+    button.addEventListener("click", async () => {
+        if (!details.hidden) {
+            details.hidden = true;
+            button.textContent = "View Attendance";
+            return;
         }
 
-        details.hidden = false; // show the area
-        button.textContent = "Hide Attendance"; // next click will hide
+        details.hidden = false;
+        button.textContent = "Hide Attendance";
 
-        if (loaded || loading) return; // already have the data (or fetching it) — nothing more to do
+        if (loaded || loading) return;
 
-        loading = true; // mark request as running
-        detailsMessage.textContent = "Loading attendance..."; // feedback
-        studentsContainer.innerHTML = ""; // clear old table
+        loading = true;
+        detailsMessage.textContent = "Loading attendance...";
+        studentsContainer.innerHTML = "";
 
         try {
-            const students = await fetchSessionStudents(session.sessionId); // GET the students
+            const students = await fetchSessionStudents(session.sessionId);
 
-            renderSessionStudents( // draw the editable table
-                session.sessionId, // which session (needed to save changes)
-                students, // the data
-                detailsMessage, // where to show the count message
-                studentsContainer // where to put the table
+            renderSessionStudents(
+                session.sessionId,
+                students,
+                detailsMessage,
+                studentsContainer
             );
 
-            loaded = true; // remember that we loaded it
+            loaded = true;
 
-        } catch (error) { // request failed
-            detailsMessage.textContent = // show the error (loaded stays false so a click retries)
+        } catch (error) {
+            detailsMessage.textContent =
                 error.message || "Failed to load attendance.";
 
-        } finally { // always runs
-            loading = false; // request finished
+        } finally {
+            loading = false;
         }
     });
 
-    return button; // give the button back
+    return button;
 }
 
-function createExportButton(session) { // the "Export PDF" button
-    const button = el("button", "secondary-button", "Export PDF"); // the button
-    button.type = "button"; // plain button
+function createExportButton(session) {
+    const button = el("button", "secondary-button", "Export PDF");
+    button.type = "button";
 
-    button.addEventListener("click", async () => { // when clicked
-        const printWindow = window.open("", "_blank"); // open the popup NOW (before any await) or browsers block it
+    button.addEventListener("click", async () => {
+        const printWindow = window.open("", "_blank");
 
-        if (!printWindow) { // popup was blocked
-            alert("Please allow pop-ups to export the attendance PDF."); // tell the lecturer
-            return; // stop
+        if (!printWindow) {
+            alert("Please allow pop-ups to export the attendance PDF.");
+            return;
         }
 
-        button.disabled = true; // prevent double-click
-        button.textContent = "Preparing PDF..."; // feedback
+        button.disabled = true;
+        button.textContent = "Preparing PDF...";
 
         try {
-            const students = await fetchSessionStudents(session.sessionId); // GET the students
+            const students = await fetchSessionStudents(session.sessionId);
 
-            generateSessionPdf(printWindow, session, students); // write the report into the popup + print
+            generateSessionPdf(printWindow, session, students);
 
-        } catch (error) { // request failed
-            printWindow.close(); // close the empty popup
+        } catch (error) {
+            printWindow.close();
 
-            alert(error.message || "Unable to export attendance report."); // tell the lecturer
+            alert(error.message || "Unable to export attendance report.");
 
-        } finally { // always runs
-            button.disabled = false; // re-enable
-            button.textContent = "Export PDF"; // restore label
+        } finally {
+            button.disabled = false;
+            button.textContent = "Export PDF";
         }
     });
 
-    return button; // give the button back
+    return button;
 }
 
-// -----------------------------------------------------
-// Editable attendance table
-// -----------------------------------------------------
+function renderSessionStudents(sessionId, students, message, container) {
+    container.innerHTML = "";
 
-function renderSessionStudents(sessionId, students, message, container) { // draws the table where the lecturer can change statuses
-    container.innerHTML = ""; // clear old content
-
-    if (students.length === 0) { // nobody enrolled
-        message.textContent = "There are no enrolled students in this session."; // tell the lecturer
-        return; // done
+    if (students.length === 0) {
+        message.textContent = "There are no enrolled students in this session.";
+        return;
     }
 
-    message.textContent = // show how many students
+    message.textContent =
         `${students.length} enrolled student(s). You can update their attendance below.`;
 
-    const { wrapper, tbody } = createTable([ // empty table with these column titles
+    const { wrapper, tbody } = createTable([
         "Student",
         "Current Status",
         "Change Status",
         "Action"
     ]);
 
-    students.forEach(student => { // one row per student
-        tbody.appendChild(createStudentRow(sessionId, student)); // build + add the row
+    students.forEach(student => {
+        tbody.appendChild(createStudentRow(sessionId, student));
     });
 
-    container.appendChild(wrapper); // put the table on the page
+    container.appendChild(wrapper);
 }
 
-function createStudentRow(sessionId, student) { // builds ONE table row: name, badge, dropdown, Save button
-    const row = el("tr"); // the row
+function createStudentRow(sessionId, student) {
+    const row = el("tr");
 
-    const nameCell = el("td", "", student.studentName || student.studentId); // name (fallback: id)
+    const nameCell = el("td", "", student.studentName || student.studentId);
 
-    const currentStatus = el( // coloured badge showing the saved status
+    const currentStatus = el(
         "span",
-        getStatusClass(student.attendanceStatus), // colour
-        student.attendanceStatus || "Absent" // no record = Absent
+        getStatusClass(student.attendanceStatus),
+        student.attendanceStatus || "Absent"
     );
 
-    const currentCell = el("td"); // cell for the badge
-    currentCell.appendChild(currentStatus); // put the badge in it
+    const currentCell = el("td");
+    currentCell.appendChild(currentStatus);
 
-    const select = el("select", "record-select"); // dropdown to choose a new status
-    select.style.margin = "0"; // remove default margin
-    select.style.minWidth = "130px"; // keep it wide enough
+    const select = el("select", "record-select");
+    select.style.margin = "0";
+    select.style.minWidth = "130px";
 
-    STATUS_OPTIONS.forEach(status => { // one option per status
-        const option = el("option", "", status); // visible text
-        option.value = status; // value sent when saving
-        select.appendChild(option); // add to the dropdown
+    STATUS_OPTIONS.forEach(status => {
+        const option = el("option", "", status);
+        option.value = status;
+        select.appendChild(option);
     });
 
-    select.value = student.attendanceStatus || "Absent"; // pre-select the current status
+    select.value = student.attendanceStatus || "Absent";
 
-    const selectCell = el("td"); // cell for the dropdown
-    selectCell.appendChild(select); // put the dropdown in it
+    const selectCell = el("td");
+    selectCell.appendChild(select);
 
-    const saveButton = el("button", "primary-button", "Save"); // saves the new status
-    saveButton.type = "button"; // plain button
+    const saveButton = el("button", "primary-button", "Save");
+    saveButton.type = "button";
 
-    saveButton.addEventListener("click", async () => { // when clicked
-        const newStatus = select.value; // the chosen status
+    saveButton.addEventListener("click", async () => {
+        const newStatus = select.value;
 
-        if (newStatus === student.attendanceStatus) return; // nothing changed — don't call the backend
+        if (newStatus === student.attendanceStatus) return;
 
-        saveButton.disabled = true; // prevent double-click
-        saveButton.textContent = "Saving..."; // feedback
+        saveButton.disabled = true;
+        saveButton.textContent = "Saving...";
 
         try {
-            await apiRequest( // POST the new status
-                `/api/attendance/sessions/${encodeURIComponent(sessionId)}` + // which session
-                `/students/${encodeURIComponent(student.studentId)}/status`, // which student
+            await apiRequest(
+                `/api/attendance/sessions/${encodeURIComponent(sessionId)}` +
+                `/students/${encodeURIComponent(student.studentId)}/status`,
                 {
-                    method: "POST", // update
-                    body: JSON.stringify({ status: newStatus }) // new status as JSON
+                    method: "POST",
+                    body: JSON.stringify({ status: newStatus })
                 }
             );
 
-            student.attendanceStatus = newStatus; // update the local data too
+            student.attendanceStatus = newStatus;
 
-            currentStatus.textContent = newStatus; // update the badge text
-            currentStatus.className = getStatusClass(newStatus); // update the badge colour
+            currentStatus.textContent = newStatus;
+            currentStatus.className = getStatusClass(newStatus);
 
-            saveButton.textContent = "Saved"; // confirmation
+            saveButton.textContent = "Saved";
 
-        } catch (error) { // request failed
-            alert(error.message); // tell the lecturer
-            saveButton.textContent = "Save"; // restore label
+        } catch (error) {
+            alert(error.message);
+            saveButton.textContent = "Save";
 
-        } finally { // always runs
-            saveButton.disabled = false; // re-enable
+        } finally {
+            saveButton.disabled = false;
         }
     });
 
-    const actionCell = el("td"); // cell for the button
-    actionCell.appendChild(saveButton); // put the button in it
+    const actionCell = el("td");
+    actionCell.appendChild(saveButton);
 
-    row.append(nameCell, currentCell, selectCell, actionCell); // assemble the row in column order
+    row.append(nameCell, currentCell, selectCell, actionCell);
 
-    return row; // give the row back
+    return row;
 }

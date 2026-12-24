@@ -15,6 +15,7 @@ public class WebAuthnConfig {
     public RelyingParty relyingParty(
             FirebaseCredentialRepository credentialRepository) {
 
+        // Define the application's identity for WebAuthn authentication.
         RelyingPartyIdentity rpIdentity =
                 RelyingPartyIdentity.builder()
                         .id("unmanned-balancing-sprung.ngrok-free.dev")
@@ -24,6 +25,7 @@ public class WebAuthnConfig {
         return RelyingParty.builder()
                 .identity(rpIdentity)
                 .credentialRepository(credentialRepository)
+                // Only accept WebAuthn requests from the configured HTTPS origin.
                 .origins(Set.of(
                         "https://unmanned-balancing-sprung.ngrok-free.dev"
                 ))

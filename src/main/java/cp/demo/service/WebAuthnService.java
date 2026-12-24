@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-
 @Service
 public class WebAuthnService {
 
@@ -55,16 +54,14 @@ public class WebAuthnService {
                 this.enrollmentRepository = enrollmentRepository;
         }
 
+        // Checks whether the user already has a registered passkey.
         private boolean hasCredential(String studentId) {
                 return !credentials
                                 .getCredentialIdsForUsername(studentId)
                                 .isEmpty();
         }
 
-        // --------------------------------------------------
-        // PASSKEY STATUS
-        // --------------------------------------------------
-
+        // Returns the passkey registration and reset-request status of the logged-in user.
         public Map<String, Object> getStatus(String authorization)
                         throws Exception {
 
@@ -76,22 +73,20 @@ public class WebAuthnService {
                                 "role", user.getUserRole());
         }
 
-        // --------------------------------------------------
-        // PASSKEY RESET (student asks, lecturer approves)
-        // --------------------------------------------------
-
-        // Student asks the lecturer to remove their passkey.
+        // Allows a student to request removal of their existing passkey by a lecturer.
         public Map<String, Object> requestPasskeyReset(String authorization)
                         throws Exception {
 
                 User student = authService.requireDashboardStudent(authorization);
 
+                // A reset request is unnecessary when the student has no registered passkey.
                 if (!hasCredential(student.getId())) {
                         throw new ApiException(
                                         HttpStatus.CONFLICT,
                                         "You do not have a registered passkey to reset.");
                 }
 
+                // Avoid creating another request while the existing request is waiting for approval.
                 if (credentials.isResetRequested(student.getId())) {
                         return Map.of("message",
                                         "Your request is already waiting for your lecturer to approve it.");
@@ -103,12 +98,13 @@ public class WebAuthnService {
                                 "Reset requested. Your lecturer must approve it before you can register a new passkey.");
         }
 
-        // The students who teach in this lecturer's sections.
+        // Collects the student IDs enrolled in sections assigned to the specified lecturer.
         private Set<String> studentsOf(User lecturer) throws Exception {
 
                 Set<String> studentIds = new LinkedHashSet<>();
 
                 for (var section : sectionRepository.findByLecturerId(lecturer.getId())) {
+                        // Combine students from all of the lecturer's sections into one set.
                         studentIds.addAll(
                                         enrollmentRepository.findStudentIdsBySectionId(
                                                         section.getSectionId()));
@@ -117,8 +113,7 @@ public class WebAuthnService {
                 return studentIds;
         }
 
-        // Lecturer: open reset requests from students in their own sections,
-        // oldest first.
+        // Retrieves pending passkey reset requests from students in the lecturer's own sections.
         public List<Map<String, Object>> getResetRequests(String authorization)
                         throws Exception {
 
@@ -131,6 +126,7 @@ public class WebAuthnService {
                 for (Map.Entry<String, Date> request
                                 : credentials.findResetRequests().entrySet()) {
 
+                        // Do not show requests from students outside this lecturer's sections.
                         if (!myStudents.contains(request.getKey())) {
                                 continue;
                         }
@@ -149,6 +145,7 @@ public class WebAuthnService {
                         requests.add(item);
                 }
 
+                // Show older reset requests first; requests without a date appear last.
                 requests.sort(Comparator.comparing(
                                 (Map<String, Object> item) -> (Date) item.get("requestedAt"),
                                 Comparator.nullsLast(Comparator.<Date>naturalOrder())));
@@ -156,8 +153,7 @@ public class WebAuthnService {
                 return requests;
         }
 
-        // Lecturer approves: the student's passkey is deleted and the student
-        // can register a new one at the next login.
+        // Approves a student's reset request and removes the student's registered passkey.
         public Map<String, Object> approvePasskeyReset(
                         String authorization,
                         String studentId) throws Exception {
@@ -169,12 +165,14 @@ public class WebAuthnService {
                                         HttpStatus.BAD_REQUEST, "Student ID is required.");
                 }
 
+                // A lecturer can only approve reset requests from students in their own sections.
                 if (!studentsOf(lecturer).contains(studentId)) {
                         throw new ApiException(
                                         HttpStatus.FORBIDDEN,
                                         "You can only reset passkeys for students in your own classes.");
                 }
 
+                // Require an existing request before allowing the passkey to be removed.
                 if (!credentials.isResetRequested(studentId)) {
                         throw new ApiException(
                                         HttpStatus.CONFLICT,
@@ -190,24 +188,21 @@ public class WebAuthnService {
                                 "Passkey removed. The student can register a new passkey the next time they log in.");
         }
 
-        // --------------------------------------------------
-        // PASSKEY REGISTRATION
-        // --------------------------------------------------
-
-        // Returns the JSON the browser needs to create a passkey.
+        // Starts passkey registration and returns the options required by the browser.
         public String startRegistration(
                         String authorization,
                         HttpSession session) throws Exception {
 
                 User user = authService.requireUser(authorization);
 
-                // One passkey per account. Only a lecturer reset removes it.
+                // Only one passkey is allowed per account. A lecturer-approved reset is required before registering another.
                 if (hasCredential(user.getId())) {
                         throw new ApiException(
                                         HttpStatus.CONFLICT,
                                         "This account already has a registered passkey. Contact your lecturer if you need a reset.");
                 }
 
+                // Retrieve or create the unique WebAuthn user handle associated with this account.
                 String userHandle = users.getOrCreateUserHandle(user.getId());
 
                 UserIdentity identity = UserIdentity.builder()
@@ -219,6 +214,7 @@ public class WebAuthnService {
                                 .id(ByteArray.fromBase64Url(userHandle))
                                 .build();
 
+                // Require user verification and prefer a platform authenticator on the device.
                 PublicKeyCredentialCreationOptions options = relyingParty.startRegistration(
                                 StartRegistrationOptions.builder()
                                                 .user(identity)
@@ -233,6 +229,7 @@ public class WebAuthnService {
                                                                                 .build())
                                                 .build());
 
+                // Store the registration options and user ID in the browser session for the completion step.
                 session.setAttribute(
                                 "webauthn.registration.options",
                                 options.toJson());
@@ -244,7 +241,7 @@ public class WebAuthnService {
                 return options.toCredentialsCreateJson();
         }
 
-        // Checks the new passkey and saves it to the student's account.
+        // Verifies the browser's registration response and saves the new passkey credential.
         public void finishRegistration(
                         String authorization,
                         String credentialJson,
@@ -258,6 +255,7 @@ public class WebAuthnService {
                 String optionsJson = (String) session.getAttribute(
                                 "webauthn.registration.options");
 
+                // Ensure the registration request exists and belongs to the currently authenticated user.
                 if (optionsJson == null ||
                                 !user.getId().equals(expectedUser)) {
 
@@ -266,8 +264,7 @@ public class WebAuthnService {
                                         "Registration expired. Please try again.");
                 }
 
-                // Checked again here so the second endpoint cannot be used to
-                // replace an existing passkey.
+                // Check again during completion to prevent this endpoint from replacing an existing passkey.
                 if (hasCredential(user.getId())) {
                         session.removeAttribute("webauthn.registration.options");
                         session.removeAttribute("webauthn.registration.user");
@@ -277,19 +274,21 @@ public class WebAuthnService {
                                         "This account already has a registered passkey.");
                 }
 
+                // Rebuild the original registration request and parse the browser's credential response.
                 PublicKeyCredentialCreationOptions options = PublicKeyCredentialCreationOptions.fromJson(optionsJson);
 
                 PublicKeyCredential<AuthenticatorAttestationResponse, ClientRegistrationExtensionOutputs> response = PublicKeyCredential
                                 .parseRegistrationResponseJson(
                                                 credentialJson);
 
+                // Verify the registration response using the original request options.
                 RegistrationResult result = relyingParty.finishRegistration(
                                 FinishRegistrationOptions.builder()
                                                 .request(options)
                                                 .response(response)
                                                 .build());
 
-                // A passkey cannot be linked to two different accounts.
+                // Prevent the same passkey credential from being registered to another account.
                 if (!credentials.lookupAll(
                                 result.getKeyId().getId()).isEmpty()) {
 
@@ -300,20 +299,18 @@ public class WebAuthnService {
 
                 String userHandle = users.getOrCreateUserHandle(user.getId());
 
+                // Store the verified credential against the authenticated user's account.
                 credentials.saveCredential(
                                 user.getId(),
                                 ByteArray.fromBase64Url(userHandle),
                                 result);
 
+                // Remove the temporary registration data after successful registration.
                 session.removeAttribute("webauthn.registration.options");
                 session.removeAttribute("webauthn.registration.user");
         }
 
-        // --------------------------------------------------
-        // PASSKEY VERIFICATION FOR A SPECIFIC PENDING CHECK-IN
-        // --------------------------------------------------
-
-        // Returns the JSON the browser needs to ask for the passkey.
+        // Starts passkey verification for a specific pending check-in.
         public String startVerification(
                         String authorization,
                         String pendingId,
@@ -326,7 +323,7 @@ public class WebAuthnService {
                                         "Pending check-in ID is required.");
                 }
 
-                // Verify ownership and expiry before starting WebAuthn.
+                // Confirm ownership and expiry before asking the browser to verify the passkey.
                 pendingService.requireOwnedPending(pendingId, user.getId());
 
                 if (!hasCredential(user.getId())) {
@@ -334,6 +331,7 @@ public class WebAuthnService {
                                         "Register a passkey before checking in.");
                 }
 
+                // Generate an assertion request for the authenticated user's registered credential.
                 AssertionRequest request = relyingParty.startAssertion(
                                 StartAssertionOptions.builder()
                                                 .username(user.getId())
@@ -341,7 +339,7 @@ public class WebAuthnService {
                                                                 UserVerificationRequirement.REQUIRED)
                                                 .build());
 
-                // Bind the WebAuthn request to this student and pending ID.
+                // Store the request together with the user and pending ID to bind verification to this check-in.
                 session.setAttribute(
                                 "webauthn.assertion.request",
                                 request.toJson());
@@ -357,15 +355,13 @@ public class WebAuthnService {
                 return request.toCredentialsGetJson();
         }
 
-        // Checks the passkey signature, then records the attendance.
-                // Checks the passkey signature, then records the attendance.
+        // Verifies the passkey assertion and records attendance after successful verification.
         public void finishVerification(
                         String authorization,
                         String credentialJson,
                         HttpSession session) throws Exception {
 
-                // Prevent two simultaneous finish requests from using
-                // the same WebAuthn request in this browser session.
+                // Synchronize this operation so simultaneous requests cannot reuse the same assertion request.
                 synchronized (session) {
 
                         User user = authService.requireUser(authorization);
@@ -379,6 +375,7 @@ public class WebAuthnService {
                         String requestJson = (String) session.getAttribute(
                                         "webauthn.assertion.request");
 
+                        // Ensure the stored assertion request belongs to the authenticated user and pending check-in.
                         if (requestJson == null ||
                                         pendingId == null ||
                                         !user.getId().equals(expectedUser)) {
@@ -387,8 +384,7 @@ public class WebAuthnService {
                                                 "Verification expired. Please start again.");
                         }
 
-                        // Check the pending record still belongs to this student
-                        // and has not expired.
+                        // Check that the pending check-in still belongs to this student and has not expired.
                         pendingService.requireOwnedPending(pendingId, user.getId());
 
                         AssertionRequest request = AssertionRequest.fromJson(requestJson);
@@ -400,16 +396,16 @@ public class WebAuthnService {
                         AssertionResult result;
 
                         try {
+                                // Verify the submitted passkey response against the stored assertion request.
                                 result = relyingParty.finishAssertion(
                                                 FinishAssertionOptions.builder()
                                                                 .request(request)
                                                                 .response(response)
                                                                 .build());
 
-                        } catch (AssertionFailedException e) {
+                        } catch (AssertionFailedException | IllegalArgumentException e) {
 
-                                // Wrong passkey or bad signature: count the failure.
-                                // After 3 failures the pending check-in is deleted.
+                                // Count an unsuccessful signature verification; the pending record is removed after three failures.
                                 pendingService.recordFailedAttempt(pendingId);
 
                                 throw new ApiException(
@@ -417,6 +413,7 @@ public class WebAuthnService {
                                                 "Passkey verification failed.");
                         }
 
+                        // Reject unsuccessful assertions and credentials associated with a different user.
                         if (!result.isSuccess() ||
                                         !user.getId().equals(result.getUsername())) {
 
@@ -427,13 +424,11 @@ public class WebAuthnService {
                                                 "Passkey verification failed.");
                         }
 
-                        // Complete only the pending check-in bound to this
-                        // WebAuthn request and authenticated student.
+                        // Complete only the pending check-in linked to this assertion and authenticated student.
                         pendingService.completePendingCheckin(
                                         pendingId, user.getId());
 
-                        // Attendance has been recorded. Update the stored
-                        // authenticator counter as well.
+                        // Update the stored authenticator counter after attendance has been recorded.
                         try {
                                 credentials.updateSignatureCount(
                                                 user.getId(),
@@ -444,7 +439,7 @@ public class WebAuthnService {
                                                                 + counterError.getMessage());
                         }
 
-                        // Make this WebAuthn request one-time use.
+                        // Remove the stored assertion data so the same request cannot be reused.
                         session.removeAttribute("webauthn.assertion.request");
                         session.removeAttribute("webauthn.assertion.user");
                         session.removeAttribute("webauthn.assertion.pendingId");

@@ -1,6 +1,6 @@
-// pdf-export.js — builds the printable attendance report for one session (opens print dialog → Save as PDF).
+// Generates printable attendance session reports.
 
-import { escapeHtml, formatDate } from "./utils.js"; // escapeHtml stops names breaking the HTML
+import { escapeHtml, formatDate } from "./utils.js";
 
 const REPORT_STYLES = `
     body {
@@ -78,39 +78,40 @@ const REPORT_STYLES = `
     }
 `;
 
-function countByStatus(students, status) { // counts how many students have a given status (e.g. "present")
-    return students.filter( // keep only matching students
+function countByStatus(students, status) {
+    return students.filter(
         student =>
-            String(student.attendanceStatus || "").toLowerCase() === status).length; // see how many matched
+            String(student.attendanceStatus || "").toLowerCase() === status
+    ).length;
 }
 
-function buildReportHtml(session, students) { // creates the full HTML text of the report from session + student data
-    const presentCount = countByStatus(students, "present"); // number of present students
-    const excusedCount = countByStatus(students, "excused"); // number of excused students
-    const absentCount = countByStatus(students, "absent"); // number of absent students
+function buildReportHtml(session, students) {
+    const presentCount = countByStatus(students, "present");
+    const excusedCount = countByStatus(students, "excused");
+    const absentCount = countByStatus(students, "absent");
 
-    const attendancePercentage = students.length === 0 // avoid dividing by zero
-        ? "0.00" // no students = 0%
-        : (((presentCount + excusedCount) / students.length) * 100).toFixed(2); // excused counts as attended, 2 decimals
+    const attendancePercentage = students.length === 0
+        ? "0.00"
+        : (((presentCount + excusedCount) / students.length) * 100).toFixed(2);
 
-    const details = [ // top info block: [label, value] pairs
-        ["Course", session.courseId || "Unknown"], // course code
-        ["Group", session.groupNumber || "-"], // section/group number
-        ["Class Type", session.classType || "-"], // lecture / tutorial
-        ["Session Date", formatDate(session.sessionDate)], // readable date
-        ["Session ID", session.sessionId], // unique session id
-        ["Session Status", session.sessionStatus || "Unknown"] // open / closed
+    const details = [
+        ["Course", session.courseId || "Unknown"],
+        ["Group", session.groupNumber || "-"],
+        ["Class Type", session.classType || "-"],
+        ["Session Date", formatDate(session.sessionDate)],
+        ["Session ID", session.sessionId],
+        ["Session Status", session.sessionStatus || "Unknown"]
     ]
-        .map(([label, value]) => // turn each pair into an HTML line
-            `<strong>${label}:</strong> ${escapeHtml(value)}` // bold label + safe value
+        .map(([label, value]) =>
+            `<strong>${label}:</strong> ${escapeHtml(value)}`
         )
-        .join("<br>"); // one line per pair
+        .join("<br>");
 
-    const summary = [ // the 4 summary boxes: [label, value]
-        ["Present", presentCount], // box 1
-        ["Excused", excusedCount], // box 2
-        ["Absent", absentCount], // box 3
-        ["Attendance", `${attendancePercentage}%`] // box 4
+    const summary = [
+        ["Present", presentCount],
+        ["Excused", excusedCount],
+        ["Absent", absentCount],
+        ["Attendance", `${attendancePercentage}%`]
     ]
         .map(([label, value]) => `
             <div class="summary-card">
@@ -118,9 +119,9 @@ function buildReportHtml(session, students) { // creates the full HTML text of t
                 <strong>${value}</strong>
             </div>
         `)
-        .join(""); // join all boxes together
+        .join("");
 
-    const rows = students // one table row per student
+    const rows = students
         .map((student, index) => `
             <tr>
                 <td>${index + 1}</td>
@@ -129,7 +130,7 @@ function buildReportHtml(session, students) { // creates the full HTML text of t
                 <td>${escapeHtml(student.attendanceStatus || "Absent")}</td>
             </tr>
         `)
-        .join(""); // join all rows together
+        .join("");
 
     return `
         <!DOCTYPE html>
@@ -175,8 +176,8 @@ function buildReportHtml(session, students) { // creates the full HTML text of t
     `;
 }
 
-export function generateSessionPdf(printWindow, session, students) { // writes the report into an already open window and prints it
-    printWindow.document.open(); // start writing a fresh document
-    printWindow.document.write(buildReportHtml(session, students)); // write the report HTML (its script auto-opens print)
-    printWindow.document.close(); // finish writing so the browser renders it
+export function generateSessionPdf(printWindow, session, students) {
+    printWindow.document.open();
+    printWindow.document.write(buildReportHtml(session, students));
+    printWindow.document.close();
 }

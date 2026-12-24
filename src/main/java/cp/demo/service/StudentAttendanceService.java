@@ -4,7 +4,6 @@ import cp.demo.model.AttendanceRecord;
 import cp.demo.model.Section;
 import cp.demo.model.Session;
 import cp.demo.model.User;
-
 import cp.demo.repository.AttendanceRecordRepository;
 import cp.demo.repository.CourseRepository;
 import cp.demo.repository.EnrollmentRepository;
@@ -59,14 +58,14 @@ public class StudentAttendanceService {
         this.attendanceRecordRepository = attendanceRecordRepository;
     }
 
-    // Present and total sessions of one class, plus the student's most
-    // recent attendance record in it.
+    // Holds the attendance totals for one section and the student's latest attendance record.
     private static class SectionAttendance {
         int presentSessions;
         int totalSessions;
         AttendanceRecord latestRecord;
     }
 
+    // Builds the student's dashboard using their enrolled sections and stored attendance records.
     public Map<String, Object> getMyClassAttendance(String authorization)
             throws Exception {
 
@@ -80,6 +79,7 @@ public class StudentAttendanceService {
         List<AttendanceRecord> attendanceRecords =
                 attendanceRecordRepository.findByStudentId(studentId);
 
+        // Index the records by session ID so they can be retrieved without repeatedly searching the list.
         Map<String, AttendanceRecord> recordsBySession =
                 indexBySession(attendanceRecords);
 
@@ -97,6 +97,7 @@ public class StudentAttendanceService {
             Optional<Section> optionalSection =
                     sectionRepository.findById(sectionId);
 
+            // Skip section IDs that no longer have a corresponding section document.
             if (optionalSection.isEmpty()) {
                 continue;
             }
@@ -106,6 +107,7 @@ public class StudentAttendanceService {
             SectionAttendance attendance = countSectionAttendance(
                     sectionId, recordsBySession);
 
+            // Add this section's totals to its course so lecture and tutorial sections can be combined.
             addToCourseTotals(courseTotals, section.getCourseId(), attendance);
 
             classResults.add(
@@ -115,6 +117,7 @@ public class StudentAttendanceService {
             overallSessions += attendance.totalSessions;
         }
 
+        // Attach the combined course percentage to each relevant class summary.
         addCoursePercentages(classResults, courseTotals);
 
         Map<String, Object> response = new LinkedHashMap<>();
@@ -132,7 +135,7 @@ public class StudentAttendanceService {
         return response;
     }
 
-    // Looks up a student's attendance record by session id.
+    // Creates a lookup using session IDs so each attendance record can be found directly.
     private Map<String, AttendanceRecord> indexBySession(
             List<AttendanceRecord> records) {
 
@@ -141,6 +144,7 @@ public class StudentAttendanceService {
 
         for (AttendanceRecord record : records) {
 
+            // Ignore records without a session ID because they cannot be matched to a session.
             if (record.getSessionId() == null
                     || record.getSessionId().isBlank()) {
                 continue;
@@ -152,8 +156,7 @@ public class StudentAttendanceService {
         return recordsBySession;
     }
 
-    // Counts the classes of one section for this student and finds the
-    // student's latest record.
+    // Counts the sessions for one section and identifies the student's latest attendance record.
     //
     // A class counts once its result is decided: it has finished, or the
     // student is already Present or Excused. A class that is still running
@@ -197,6 +200,7 @@ public class StudentAttendanceService {
 
             Date sessionDate = session.getStartTime();
 
+            // Keep the record associated with the latest session date.
             if (record != null
                     && (result.latestRecord == null
                     || (sessionDate != null
@@ -211,10 +215,8 @@ public class StudentAttendanceService {
         return result;
     }
 
-    // True while a session is still running and the student has not been
-    // marked Present or Excused in it. Every student starts a session with an
-    // Absent record, so that record is only a starting value, not a result.
-    // The record can be null for a student who has no record in the session.
+    // Checks whether a session is still running and has no final attendance result for the student.
+    // The initial Absent record is only a starting value while the session remains open.
     private boolean isUndecided(AttendanceRecord record, Session session) {
 
         boolean running = "open".equalsIgnoreCase(session.getSessionStatus());
@@ -224,6 +226,7 @@ public class StudentAttendanceService {
         return running && notAttended;
     }
 
+    // Determines whether an attendance status should count towards attended sessions.
     private boolean countsAsAttended(AttendanceRecord record) {
         String status = record.getAttendanceStatus();
 
@@ -231,7 +234,7 @@ public class StudentAttendanceService {
                 || "Excused".equalsIgnoreCase(status);
     }
 
-    // Adds one class to the running total of its course.
+    // Adds a section's attendance totals to the totals for its course.
     private void addToCourseTotals(
             Map<String, int[]> courseTotals,
             String courseId,
@@ -241,6 +244,7 @@ public class StudentAttendanceService {
             return;
         }
 
+        // Each course stores two totals: attended sessions and total counted sessions.
         int[] totals = courseTotals.computeIfAbsent(
                 courseId,
                 key -> new int[2]);
@@ -249,6 +253,7 @@ public class StudentAttendanceService {
         totals[1] += attendance.totalSessions;
     }
 
+    // Builds the attendance information displayed for an individual section.
     private Map<String, Object> buildClassSummary(
             String sectionId,
             Section section,
@@ -275,7 +280,7 @@ public class StudentAttendanceService {
                 "semester",
                 section.getSemester() != null ? section.getSemester() : "");
 
-        // Attendance of this individual class.
+        // Attendance totals and percentage for this individual section.
         classData.put("presentSessions", attendance.presentSessions);
         classData.put("totalSessions", attendance.totalSessions);
         classData.put(
@@ -284,6 +289,7 @@ public class StudentAttendanceService {
                         attendance.presentSessions,
                         attendance.totalSessions));
 
+        // Include the latest record details when an attendance record is available.
         classData.put(
                 "latestStatus",
                 latest != null ? latest.getAttendanceStatus() : null);
@@ -294,7 +300,7 @@ public class StudentAttendanceService {
         return classData;
     }
 
-    // Adds the combined course percentage to each class.
+    // Adds the combined course attendance totals and percentage to each class summary.
     private void addCoursePercentages(
             List<Map<String, Object>> classResults,
             Map<String, int[]> courseTotals) {
@@ -315,6 +321,7 @@ public class StudentAttendanceService {
                         calculatePercentage(totals[0], totals[1]));
 
             } else {
+                // Return null values when no course totals are available.
                 classData.put("coursePresentSessions", null);
                 classData.put("courseTotalSessions", null);
                 classData.put("coursePercentage", null);
@@ -322,7 +329,7 @@ public class StudentAttendanceService {
         }
     }
 
-    // The course name when it exists, otherwise the course id.
+    // Retrieves the course name, using the course ID as a fallback when no name is found.
     private String resolveCourseName(String courseId) throws Exception {
 
         if (courseId == null || courseId.isBlank()) {
@@ -333,7 +340,7 @@ public class StudentAttendanceService {
                 .orElse(courseId);
     }
 
-    // The student's latest attendance records, newest session first.
+    // Builds the student's recent attendance list, ordered by session date.
     private List<Map<String, Object>> buildRecentAttendance(
             List<AttendanceRecord> records) throws Exception {
 
@@ -349,6 +356,7 @@ public class StudentAttendanceService {
             Optional<Session> optionalSession =
                     sessionRepository.findById(record.getSessionId());
 
+            // Skip records whose session document can no longer be found.
             if (optionalSession.isEmpty()) {
                 continue;
             }
@@ -363,6 +371,7 @@ public class StudentAttendanceService {
             Optional<Section> optionalSection =
                     sectionRepository.findById(session.getSectionId());
 
+            // A record without a matching section cannot provide its course details.
             if (optionalSection.isEmpty()) {
                 continue;
             }
@@ -390,6 +399,7 @@ public class StudentAttendanceService {
                 (Map<String, Object> item) -> (Date) item.get("sessionDate"),
                 Comparator.nullsLast(Comparator.<Date>reverseOrder())));
 
+        // Limit the dashboard list to the configured number of recent records.
         if (recent.size() > RECENT_RECORD_LIMIT) {
             return new ArrayList<>(recent.subList(0, RECENT_RECORD_LIMIT));
         }
@@ -397,7 +407,8 @@ public class StudentAttendanceService {
         return recent;
     }
 
-    // Percentage rounded to 2 decimals, or null when there are no sessions.
+    // Calculates the attendance percentage to two decimal places.
+    // Returns null when there are no sessions to calculate.
     private Double calculatePercentage(int present, int total) {
         return total == 0
                 ? null

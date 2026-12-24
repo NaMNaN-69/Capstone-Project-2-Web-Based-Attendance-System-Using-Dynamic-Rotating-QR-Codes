@@ -1,4 +1,3 @@
-
 package cp.demo.config;
 
 import com.google.auth.oauth2.GoogleCredentials;
@@ -23,8 +22,10 @@ public class FirebaseConfig {
     @Bean
     public Firestore firestore() throws IOException {
 
+        // Initialize Firebase only if it has not already been initialized.
         if (FirebaseApp.getApps().isEmpty()) {
 
+            // Read the service account key path from the environment variable.
             String credentialsPath =
                     System.getenv("GOOGLE_APPLICATION_CREDENTIALS");
 
@@ -42,6 +43,7 @@ public class FirebaseConfig {
                                 .setCredentials(
                                         GoogleCredentials.fromStream(serviceAccount));
 
+                // Set the storage bucket only when a value is configured.
                 if (storageBucket != null && !storageBucket.isBlank()) {
                     optionsBuilder.setStorageBucket(storageBucket);
                 }

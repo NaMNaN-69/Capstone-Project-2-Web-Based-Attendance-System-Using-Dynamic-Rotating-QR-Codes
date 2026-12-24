@@ -19,6 +19,7 @@ public class SectionRepository {
         this.db = db;
     }
 
+    // Retrieves a section using its document ID.
     public Optional<Section> findById(String sectionId) throws Exception {
         var document = db.collection("sections")
                 .document(sectionId)
@@ -31,6 +32,7 @@ public class SectionRepository {
 
         Section section = document.toObject(Section.class);
 
+        // Assign the Firestore document ID to the model.
         if (section != null) {
             section.setSectionId(document.getId());
         }
@@ -38,6 +40,7 @@ public class SectionRepository {
         return Optional.ofNullable(section);
     }
 
+    // Retrieves all sections assigned to a lecturer.
     public List<Section> findByLecturerId(String lecturerId)
             throws Exception {
 

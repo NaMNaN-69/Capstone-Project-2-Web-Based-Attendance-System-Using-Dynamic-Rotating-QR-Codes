@@ -1,98 +1,98 @@
-// lecturer-records.js — lecturer's "Attendance Record" tab: pick a class, see every student's attendance %.
+// Displays attendance records and percentages for the lecturer's sections.
 
-import { apiRequest } from "./api.js"; // sends requests to the backend
-import { $, formatPercent, sectionLabel, el, createTable } from "./utils.js"; // shared helpers
+import { apiRequest } from "./api.js";
+import { $, formatPercent, sectionLabel, el, createTable } from "./utils.js";
 
-export async function loadLecturerStudentRecords() { // fills the class dropdown when the tab opens
-    const select = $("lecturerSectionSelect"); // the class dropdown
-    const message = $("lecturerRecordsMessage"); // status text
-    const container = $("lecturerRecordsContainer"); // where the table goes
+export async function loadLecturerStudentRecords() {
+    const select = $("lecturerSectionSelect");
+    const message = $("lecturerRecordsMessage");
+    const container = $("lecturerRecordsContainer");
 
-    select.innerHTML = '<option value="">Loading classes...</option>'; // temporary option
-    message.textContent = "Loading your classes..."; // feedback
-    container.innerHTML = ""; // clear old table
+    select.innerHTML = '<option value="">Loading classes...</option>';
+    message.textContent = "Loading your classes...";
+    container.innerHTML = "";
 
     try {
-        const sections = await apiRequest("/api/sessions/my-sections"); // GET the lecturer's sections
+        const sections = await apiRequest("/api/sessions/my-sections");
 
-        if (!Array.isArray(sections) || sections.length === 0) { // none assigned
-            select.innerHTML = '<option value="">No assigned classes</option>'; // dropdown text
-            message.textContent = "No classes are assigned to you."; // tell the lecturer
-            return; // done
+        if (!Array.isArray(sections) || sections.length === 0) {
+            select.innerHTML = '<option value="">No assigned classes</option>';
+            message.textContent = "No classes are assigned to you.";
+            return;
         }
 
-        select.innerHTML = '<option value="">Select a class</option>'; // first (empty) choice
+        select.innerHTML = '<option value="">Select a class</option>';
 
-        sections.forEach(section => { // one option per section
-            const option = el("option", "", sectionLabel(section)); // visible text e.g. "CSC1 - G1"
-            option.value = section.sectionId; // value = section id
-            select.appendChild(option); // add to the dropdown
+        sections.forEach(section => {
+            const option = el("option", "", sectionLabel(section));
+            option.value = section.sectionId;
+            select.appendChild(option);
         });
 
-        select.onchange = () => showSectionRecords(select.value, message, container); // when a class is chosen, load its records
+        select.onchange = () => showSectionRecords(select.value, message, container);
 
-        message.textContent = "Select a class to view student records."; // instruction
+        message.textContent = "Select a class to view student records.";
 
-    } catch (error) { // request failed
-        message.textContent = error.message; // show the error
+    } catch (error) {
+        message.textContent = error.message;
     }
 }
 
-async function showSectionRecords(sectionId, message, container) { // loads + shows the students of the chosen class
-    container.innerHTML = ""; // clear the old table
+async function showSectionRecords(sectionId, message, container) {
+    container.innerHTML = "";
 
-    if (!sectionId) { // the empty option was chosen
-        message.textContent = "Select a class to view student records."; // instruction
-        return; // done
+    if (!sectionId) {
+        message.textContent = "Select a class to view student records.";
+        return;
     }
 
-    message.textContent = "Loading student records..."; // feedback
+    message.textContent = "Loading student records...";
 
     try {
-        const data = await apiRequest( // GET students of this section
+        const data = await apiRequest(
             `/api/attendance/section/${encodeURIComponent(sectionId)}/students`
         );
 
-        renderStudentRecords(data, message, container); // draw the table
+        renderStudentRecords(data, message, container);
 
-    } catch (error) { // request failed
-        message.textContent = error.message; // show the error
+    } catch (error) {
+        message.textContent = error.message;
     }
 }
 
-function renderStudentRecords(data, message, container) { // draws the table: student, attended/total, percentage
-    container.innerHTML = ""; // clear old content
+function renderStudentRecords(data, message, container) {
+    container.innerHTML = "";
 
-    const students = data.students || []; // student list (empty if missing)
+    const students = data.students || [];
 
-    if (!students.length) { // nobody enrolled
-        message.textContent = "There are no enrolled students in this class."; // tell the lecturer
-        return; // done
+    if (!students.length) {
+        message.textContent = "There are no enrolled students in this class.";
+        return;
     }
 
-    message.textContent = `${students.length} enrolled student(s).`; // show how many
+    message.textContent = `${students.length} enrolled student(s).`;
 
-    const { wrapper, tbody } = createTable([ // empty table with these columns
+    const { wrapper, tbody } = createTable([
         "Student",
         "Attended Sessions",
         "Attendance"
     ]);
 
-    students.forEach(student => { // one row per student
-        const row = el("tr"); // the row
+    students.forEach(student => {
+        const row = el("tr");
 
         row.append(
-            el("td", "", student.studentName || student.studentId), // name (fallback: id)
+            el("td", "", student.studentName || student.studentId),
             el(
                 "td",
                 "",
-                `${student.presentSessions ?? 0} / ${student.totalSessions ?? 0}` // e.g. "8 / 10"
+                `${student.presentSessions ?? 0} / ${student.totalSessions ?? 0}`
             ),
-            el("td", "", formatPercent(student.percentage)) // e.g. "80%"
+            el("td", "", formatPercent(student.percentage))
         );
 
-        tbody.appendChild(row); // add the row to the table
+        tbody.appendChild(row);
     });
 
-    container.appendChild(wrapper); // put the table on the page
+    container.appendChild(wrapper);
 }

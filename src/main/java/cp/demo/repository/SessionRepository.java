@@ -1,3 +1,4 @@
+
 package cp.demo.repository;
 
 import com.google.cloud.firestore.Firestore;
@@ -11,9 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * All Firestore access for the "sessions" collection.
- */
 @Repository
 public class SessionRepository {
 
@@ -25,6 +23,7 @@ public class SessionRepository {
         this.db = db;
     }
 
+    // Retrieves a session using its document ID.
     public Optional<Session> findById(String sessionId) throws Exception {
         var document = db.collection(COLLECTION)
                 .document(sessionId)
@@ -38,6 +37,7 @@ public class SessionRepository {
         return Optional.ofNullable(document.toObject(Session.class));
     }
 
+    // Saves a session, replacing the document if it already exists.
     public void save(Session session) throws Exception {
         db.collection(COLLECTION)
                 .document(session.getSessionId())
@@ -46,7 +46,6 @@ public class SessionRepository {
     }
 
     // Creates a new session document with the status "open".
-    // Fails if a session with the same id already exists.
     public void createOpenSession(
             String sessionId,
             String sectionId,
@@ -67,7 +66,7 @@ public class SessionRepository {
                 .get();
     }
 
-    // Marks a session as closed and records when it ended.
+    // Marks a session as closed and records its end time.
     public void markClosed(String sessionId) throws Exception {
         db.collection(COLLECTION)
                 .document(sessionId)
@@ -77,8 +76,7 @@ public class SessionRepository {
                 .get();
     }
 
-    // Returns every session whose status is "open". The session id is always
-    // the Firestore document id, which is the key used everywhere else.
+    // Retrieves all sessions that are currently open.
     public List<Session> findOpenSessions() throws Exception {
         var documents = db.collection(COLLECTION)
                 .whereEqualTo("session_status", "open")
@@ -90,6 +88,7 @@ public class SessionRepository {
         for (var document : documents) {
             Session session = document.toObject(Session.class);
 
+            // Skip documents that cannot be converted into a Session object.
             if (session == null) {
                 continue;
             }
@@ -101,7 +100,7 @@ public class SessionRepository {
         return sessions;
     }
 
-    // Returns the id of the open session for a section, if there is one.
+    // Retrieves the ID of the open session belonging to a section, if one exists.
     public Optional<String> findActiveSessionId(String sectionId)
             throws Exception {
 
@@ -118,8 +117,7 @@ public class SessionRepository {
         return Optional.of(documents.getDocuments().get(0).getId());
     }
 
-    // Returns the id of every session (open or closed) held for a section.
-    // The session_id field is used when present, otherwise the document id.
+    // Retrieves all session IDs associated with a section, including closed sessions.
     public List<String> findSessionIdsBySectionId(String sectionId)
             throws Exception {
 
@@ -133,6 +131,7 @@ public class SessionRepository {
         for (var document : documents) {
             String sessionId = document.getString("session_id");
 
+            // Use the Firestore document ID when the session_id field is missing or blank.
             if (sessionId == null || sessionId.isBlank()) {
                 sessionId = document.getId();
             }

@@ -1,3 +1,4 @@
+
 package cp.demo.repository;
 
 import com.google.cloud.firestore.DocumentSnapshot;
@@ -6,12 +7,6 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-/**
- * REFACTOR NOTE (new class)
- *
- * StudentAttendanceController used to read the "courses" collection
- * directly. Database access belongs in a repository, so it now lives here.
- */
 @Repository
 public class CourseRepository {
 
@@ -21,8 +16,7 @@ public class CourseRepository {
         this.db = db;
     }
 
-    // Returns the stored course name, or empty if the course does not exist
-    // or its name is missing or blank.
+    // Retrieves the course name, returning empty if the course or its name is unavailable.
     public Optional<String> findCourseNameById(String courseId)
             throws Exception {
 
@@ -37,6 +31,7 @@ public class CourseRepository {
 
         String courseName = document.getString("course_name");
 
+        // Reject missing or blank course names.
         if (courseName == null || courseName.isBlank()) {
             return Optional.empty();
         }

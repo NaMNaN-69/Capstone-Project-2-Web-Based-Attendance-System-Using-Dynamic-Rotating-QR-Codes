@@ -7,8 +7,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api/qr")
 public class QrCodeController {
@@ -19,6 +17,7 @@ public class QrCodeController {
         this.qrTokenService = qrTokenService;
     }
 
+    // Generates the current QR code image for an attendance session.
     @GetMapping(
             value = "/{sessionId}",
             produces = MediaType.IMAGE_PNG_VALUE
@@ -30,6 +29,7 @@ public class QrCodeController {
             byte[] image =
                     qrTokenService.generateQrImage(sessionId);
 
+            // Prevent browsers and intermediate caches from reusing an outdated QR image.
             return ResponseEntity.ok()
                     .header(
                             HttpHeaders.CACHE_CONTROL,
@@ -45,6 +45,7 @@ public class QrCodeController {
         }
     }
 
+    // Retrieves the current QR token data in JSON format.
     @GetMapping(
             value = "/{sessionId}/current",
             produces = MediaType.APPLICATION_JSON_VALUE

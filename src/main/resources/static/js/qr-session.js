@@ -1,13 +1,14 @@
-
 import { auth } from "./firebase.js";
 
 import {
     onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
+// Get the attendance session ID from the page URL.
 const params = new URLSearchParams(window.location.search);
 const sessionId = params.get("sessionId");
 
+// Get the elements used to display the QR code and session status.
 const qrImage = document.getElementById("qrImage");
 const sessionStatus = document.getElementById("sessionStatus");
 
@@ -19,10 +20,9 @@ let qrRequestInProgress = false;
 let sessionClosed = false;
 let previousToken = null;
 
-// =====================================================
-// API
-// =====================================================
+// API REQUESTS
 
+// Send authenticated requests to the Spring Boot backend.
 async function apiRequest(url, options = {}) {
     if (!firebaseUser) {
         throw new Error("You are not logged in.");
@@ -52,10 +52,9 @@ async function apiRequest(url, options = {}) {
     return data;
 }
 
-// =====================================================
-// QR CODE
-// =====================================================
+// QR CODE REFRESH
 
+// Retrieve the current server-generated QR token and update the image when it changes.
 async function refreshQr() {
     if (!sessionId || sessionClosed || qrRequestInProgress) {
         return;
@@ -100,10 +99,9 @@ async function refreshQr() {
     }
 }
 
-// =====================================================
-// STUDENT LISTS
-// =====================================================
+// STUDENT ATTENDANCE LISTS
 
+// Display a message when an attendance list has no students.
 function showEmptyMessage(container, message) {
     container.replaceChildren();
 
@@ -114,6 +112,8 @@ function showEmptyMessage(container, message) {
     container.appendChild(paragraph);
 }
 
+// Display students according to their attendance status.
+// Allow lecturers to change attendance while the session is open.
 function renderStudentList(containerId, students, status, isOpen) {
     const container = document.getElementById(containerId);
 
@@ -174,10 +174,9 @@ function renderStudentList(containerId, students, status, isOpen) {
     });
 }
 
-// =====================================================
 // LOAD LIVE ATTENDANCE
-// =====================================================
 
+// Retrieve the latest attendance records and update the displayed student lists.
 async function loadAttendance() {
     if (
         requestInProgress ||
@@ -259,10 +258,9 @@ async function loadAttendance() {
     }
 }
 
-// =====================================================
 // MANUAL ATTENDANCE UPDATE
-// =====================================================
 
+// Allow the lecturer to change an individual student's attendance status.
 async function updateStudentStatus(studentId, newStatus, button) {
     if (sessionClosed) {
         alert("This attendance session has already ended.");
@@ -300,10 +298,9 @@ async function updateStudentStatus(studentId, newStatus, button) {
     }
 }
 
-// =====================================================
 // OPEN QR-ONLY POP-UP
-// =====================================================
 
+// Open a separate window that displays only the session QR code.
 document.getElementById("openQrPopupButton")
     .addEventListener("click", () => {
         if (sessionClosed) {
@@ -328,10 +325,10 @@ document.getElementById("openQrPopupButton")
         }
     });
 
-// =====================================================
-// BACK TO DASHBOARD
-// =====================================================
+// RETURN TO DASHBOARD
 
+// Stop this page's local timers before returning to the dashboard.
+// This does not close the server-side attendance session.
 document.getElementById("backDashboardButton")
     .addEventListener("click", () => {
         // Only stop this page's timers.
@@ -341,10 +338,9 @@ document.getElementById("backDashboardButton")
         window.location.href = "/dashboard.html";
     });
 
-// =====================================================
-// END SESSION
-// =====================================================
+// END ATTENDANCE SESSION
 
+// Send a request to the backend to manually close the attendance session.
 document.getElementById("endSessionButton")
     .addEventListener("click", async () => {
         if (sessionClosed) {
@@ -391,10 +387,9 @@ document.getElementById("endSessionButton")
         }
     });
 
-// =====================================================
-// TIMERS
-// =====================================================
+// AUTOMATIC REFRESH TIMERS
 
+// Stop both automatic refresh timers when they are active.
 function stopTimers() {
     if (attendanceTimer) {
         clearInterval(attendanceTimer);
@@ -407,6 +402,7 @@ function stopTimers() {
     }
 }
 
+// Start the QR and attendance refresh processes for an authenticated user.
 function startTimers() {
     if (
         sessionClosed ||
@@ -428,10 +424,9 @@ function startTimers() {
     attendanceTimer = setInterval(loadAttendance, 2500);
 }
 
-// =====================================================
-// AUTHENTICATION
-// =====================================================
+// FIREBASE AUTHENTICATION
 
+// Check the login state before starting the attendance page.
 if (!sessionId) {
     sessionStatus.textContent =
         "Session ID is missing from the page URL.";

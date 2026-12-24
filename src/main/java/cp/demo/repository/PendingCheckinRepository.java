@@ -16,17 +16,15 @@ import java.util.UUID;
 @Repository
 public class PendingCheckinRepository {
 
-    // Change this only if your actual Firestore collection
-    // is named pending_checkins instead.
     private static final String COLLECTION = "pendingCheckins";
 
     private final Firestore db;
-    private static final int MAX_FAILED_ATTEMPTS = 3;
 
     public PendingCheckinRepository(Firestore db) {
         this.db = db;
     }
 
+    // Saves a pending check-in and returns its generated document ID.
     public String save(PendingCheckin pending) throws Exception {
 
         String id = UUID.randomUUID().toString();
@@ -46,6 +44,7 @@ public class PendingCheckinRepository {
         return id;
     }
 
+    // Retrieves a pending check-in using its document ID.
     public Optional<PendingCheckin> findById(String id)
             throws Exception {
 
@@ -70,6 +69,7 @@ public class PendingCheckinRepository {
         return Optional.of(pending);
     }
 
+    // Deletes a pending check-in using its document ID.
     public void deleteById(String id) throws Exception {
 
         db.collection(COLLECTION)
@@ -78,6 +78,7 @@ public class PendingCheckinRepository {
                 .get();
     }
 
+    // Deletes all pending check-ins belonging to a student in a particular session.
     public void deleteByStudentAndSession(
             String studentId,
             String sessionId) throws Exception {
@@ -93,6 +94,7 @@ public class PendingCheckinRepository {
         }
     }
 
+    // Deletes pending check-ins created before the specified expiry time.
     public void deleteExpired(Date expiryTime) throws Exception {
 
         var expired = db.collection(COLLECTION)
@@ -105,11 +107,15 @@ public class PendingCheckinRepository {
         }
     }
 
+    // Increments and returns the number of failed verification attempts.
     public long incrementFailedAttempts(String id) throws Exception {
         var ref = db.collection(COLLECTION).document(id);
+
         ref.update("failed_attempts", FieldValue.increment(1)).get();
+
         Long count = ref.get().get().getLong("failed_attempts");
+
+        // Return zero if the counter is missing.
         return count == null ? 0 : count;
     }
-
 }

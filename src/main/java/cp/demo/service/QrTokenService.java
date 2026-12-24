@@ -56,12 +56,12 @@ public class QrTokenService {
                 this.publicBaseUrl = publicBaseUrl.replaceAll("/+$", "");
         }
 
-        // True once a session has been open for 30 minutes or more.
+        // Checks whether a session has been open for at least 30 minutes.
         public boolean hasExpired(Date startTime) {
                 return System.currentTimeMillis() - startTime.getTime() >= SESSION_DURATION_MS;
         }
 
-        // Generate a secure random QR token.
+        // Generates a cryptographically secure random token for the QR code.
         private String generateToken() {
 
                 byte[] randomBytes = new byte[32];
@@ -73,7 +73,7 @@ public class QrTokenService {
                                 .encodeToString(randomBytes);
         }
 
-        // Create the token of a session, or replace the current one.
+        // Saves a newly generated QR token and its creation time for the specified session.
         public void rotateToken(String sessionId) throws Exception {
 
                 qrTokenRepository.save(sessionId, generateToken(), new Date());
@@ -81,13 +81,13 @@ public class QrTokenService {
                 System.out.println("QR token rotated for session: " + sessionId);
         }
 
-        // Blank the token so it can no longer be scanned.
+        // Invalidates the session's QR token so that it can no longer be used.
         private void invalidateToken(String sessionId) throws Exception {
                 qrTokenRepository.invalidate(sessionId);
         }
 
-        // Close a session and invalidate its QR token. A session that is already
-        // closed is left unchanged.
+        // Closes an active session and invalidates its QR token.
+        // A session that is already closed is left unchanged.
         public void closeSession(String sessionId) throws Exception {
 
                 Optional<Session> session = sessionRepository.findById(sessionId);
@@ -100,6 +100,7 @@ public class QrTokenService {
                         return;
                 }
 
+                // Update the session status before invalidating its QR token.
                 sessionRepository.markClosed(sessionId);
 
                 invalidateToken(sessionId);
@@ -107,8 +108,7 @@ public class QrTokenService {
                 System.out.println("Attendance session closed: " + sessionId);
         }
 
-        // Runs on a timer: closes sessions that are 30 minutes old and rotates
-        // the QR token of every other open session.
+        // Runs every 5.5 seconds to rotate tokens for active sessions and close expired sessions.
         @Scheduled(fixedRate = QR_ROTATION_INTERVAL_MS, initialDelay = QR_ROTATION_INTERVAL_MS)
         public void rotateActiveSessions() {
 
@@ -120,10 +120,12 @@ public class QrTokenService {
                                 try {
                                         Date startTime = session.getStartTime();
 
+                                        // Skip sessions without a start time because their expiry cannot be checked.
                                         if (startTime == null) {
                                                 continue;
                                         }
 
+                                        // Close sessions that have reached 30 minutes; rotate the token for the rest.
                                         if (hasExpired(startTime)) {
                                                 closeSession(sessionId);
                                         } else {
@@ -143,11 +145,12 @@ public class QrTokenService {
                 }
         }
 
-        // Returns the current token of an open session. A session that has run
-        // for 30 minutes is closed here as well, then rejected.
+        // Retrieves the current QR token for an active session.
+        // It also closes the session if its 30-minute duration has elapsed.
         public Map<String, Object> getCurrentQrData(String sessionId)
                         throws Exception {
 
+                // Only sessions with an open status can provide a QR token.
                 Session session = sessionRepository.findById(sessionId)
                                 .filter(found -> "open".equals(found.getSessionStatus()))
                                 .orElseThrow(() -> new IllegalArgumentException(
@@ -163,6 +166,7 @@ public class QrTokenService {
                                         "Attendance session has expired.");
                 }
 
+                // Retrieve the latest token saved for this session.
                 QrToken tokenDocument = qrTokenRepository.findBySessionId(sessionId)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "QR token not found."));
@@ -188,11 +192,12 @@ public class QrTokenService {
                 return result;
         }
 
-        // Compares the scanned token with the current one.
+        // Checks whether the submitted QR token matches the current token for the session.
         public boolean validateQrToken(
                         String sessionId,
                         String submittedToken) throws Exception {
 
+                // Reject incomplete scan requests before retrieving the current token.
                 if (sessionId == null ||
                                 submittedToken == null ||
                                 submittedToken.isBlank()) {
@@ -203,19 +208,21 @@ public class QrTokenService {
 
                 String currentToken = (String) currentData.get("token");
 
+                // Compare the token bytes using a constant-time comparison method.
                 return currentToken != null &&
                                 MessageDigest.isEqual(
                                                 currentToken.getBytes(StandardCharsets.UTF_8),
                                                 submittedToken.getBytes(StandardCharsets.UTF_8));
         }
 
-        // PNG image of the check-in link containing the current token.
+        // Generates a PNG QR code containing the check-in URL and the session's current token.
         public byte[] generateQrImage(String sessionId) throws Exception {
 
                 Map<String, Object> qrData = getCurrentQrData(sessionId);
 
                 String token = (String) qrData.get("token");
 
+                // Build the URL that the student's phone opens after scanning the QR code.
                 String checkInUrl = UriComponentsBuilder
                                 .fromUriString(publicBaseUrl)
                                 .path("/check-in.html")
@@ -226,6 +233,7 @@ public class QrTokenService {
 
                 Map<EncodeHintType, Object> hints = new HashMap<>();
 
+                // Keep a small margin around the QR code so scanners can detect its boundary.
                 hints.put(EncodeHintType.MARGIN, 2);
 
                 BitMatrix matrix = new MultiFormatWriter().encode(
@@ -235,6 +243,7 @@ public class QrTokenService {
                                 350,
                                 hints);
 
+                // Convert the generated QR matrix into PNG image bytes for the response.
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
 
                 MatrixToImageWriter.writeToStream(matrix, "PNG", output);

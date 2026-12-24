@@ -1,126 +1,126 @@
-// student-appeals.js — the student's "My Appeals" tab: appeal form + list of submitted appeals.
+// Handles student appeal submission and appeal history.
 
-import { apiRequest } from "./api.js"; // sends requests to the backend
-import { // helpers from utils.js
-    $, // getElementById shortcut
-    el, // element creator
-    makeEmpty, // grey "empty" paragraph
-    formatDate, // readable date
-    getAppealStatusClass, // appeal status -> badge colour
-    createDocumentLink // "View supporting document" link
+import { apiRequest } from "./api.js";
+import {
+    $,
+    el,
+    makeEmpty,
+    formatDate,
+    getAppealStatusClass,
+    createDocumentLink
 } from "./utils.js";
-import { goToSection } from "./navigation.js"; // lets us switch tabs from code
+import { goToSection } from "./navigation.js";
 
-export function openAppealForm(attendanceRecordId, courseLabel) { // called by an Appeal button: prepares the form and shows the tab
-    $("appealAttendanceRecordId").value = attendanceRecordId; // hidden input: which record is being appealed
-    $("appealRecordLabel").textContent = // small text above the form
-        `Appealing attendance record for ${courseLabel}`; // e.g. "...for Software Engineering - G1"
+export function openAppealForm(attendanceRecordId, courseLabel) {
+    $("appealAttendanceRecordId").value = attendanceRecordId;
+    $("appealRecordLabel").textContent =
+        `Appealing attendance record for ${courseLabel}`;
 
-    $("appealReason").value = ""; // clear any old reason
-    $("appealDocument").value = ""; // clear any old file
-    $("appealFormContainer").hidden = false; // reveal the form
+    $("appealReason").value = "";
+    $("appealDocument").value = "";
+    $("appealFormContainer").hidden = false;
 
-    goToSection("student-appeals"); // switch to the My Appeals tab (same page)
+    goToSection("student-appeals");
 }
 
-export function initAppealForm(onSubmitted) { // attaches the Cancel + Submit behaviour; onSubmitted runs after success
-    $("cancelAppealButton").addEventListener("click", () => { // Cancel button
-        $("appealFormContainer").hidden = true; // just hide the form
+export function initAppealForm(onSubmitted) {
+    $("cancelAppealButton").addEventListener("click", () => {
+        $("appealFormContainer").hidden = true;
     });
 
-    $("appealForm").addEventListener("submit", async event => { // when the form is submitted
-        event.preventDefault(); // stop the browser from reloading the page
+    $("appealForm").addEventListener("submit", async event => {
+        event.preventDefault();
 
-        const recordId = $("appealAttendanceRecordId").value; // which record
-        const reason = $("appealReason").value.trim(); // the reason text (trimmed)
-        const file = $("appealDocument").files[0]; // optional uploaded file (undefined if none)
+        const recordId = $("appealAttendanceRecordId").value;
+        const reason = $("appealReason").value.trim();
+        const file = $("appealDocument").files[0];
 
-        if (!recordId || !reason) { // missing required data
-            alert("Please provide an appeal reason."); // tell the student
-            return; // stop
+        if (!recordId || !reason) {
+            alert("Please provide an appeal reason.");
+            return;
         }
 
-        const button = $("submitAppealButton"); // the submit button
+        const button = $("submitAppealButton");
 
-        button.disabled = true; // prevent double-clicking
-        button.textContent = "Submitting..."; // feedback
+        button.disabled = true;
+        button.textContent = "Submitting...";
 
         try {
-            const formData = new FormData(); // multipart body (needed for file uploads)
+            const formData = new FormData();
 
-            formData.append("attendanceRecordId", recordId); // field 1
-            formData.append("appealReason", reason); // field 2
+            formData.append("attendanceRecordId", recordId);
+            formData.append("appealReason", reason);
 
-            if (file) { // only if a file was chosen
-                formData.append("supportingDocument", file); // field 3 (the file)
+            if (file) {
+                formData.append("supportingDocument", file);
             }
 
-            await apiRequest("/api/appeals", { // POST the appeal to the backend
-                method: "POST", // create something new
-                body: formData // the multipart data
+            await apiRequest("/api/appeals", {
+                method: "POST",
+                body: formData
             });
 
-            alert("Your appeal has been submitted."); // success message
+            alert("Your appeal has been submitted.");
 
-            $("appealForm").reset(); // clear the form inputs
-            $("appealFormContainer").hidden = true; // hide the form again
+            $("appealForm").reset();
+            $("appealFormContainer").hidden = true;
 
-            await loadMyAppeals(); // refresh the submitted-appeals list
-            await onSubmitted?.(); // refresh the dashboard too (pending count, appealed ids)
+            await loadMyAppeals();
+            await onSubmitted?.();
 
-        } catch (error) { // any failure above
-            alert(error.message); // show the backend's / network error
+        } catch (error) {
+            alert(error.message);
 
-        } finally { // always runs, success or fail
-            button.disabled = false; // re-enable the button
-            button.textContent = "Submit Appeal"; // restore the label
+        } finally {
+            button.disabled = false;
+            button.textContent = "Submit Appeal";
         }
     });
 }
 
-export async function loadMyAppeals() { // loads and shows the student's submitted appeals
-    const container = $("myAppealsContainer"); // where appeal cards go
+export async function loadMyAppeals() {
+    const container = $("myAppealsContainer");
 
-    container.replaceChildren(makeEmpty("Loading your appeals...")); // temporary loading text
+    container.replaceChildren(makeEmpty("Loading your appeals..."));
 
     try {
-        const appeals = await apiRequest("/api/appeals/my"); // GET this student's appeals
+        const appeals = await apiRequest("/api/appeals/my");
 
-        container.innerHTML = ""; // clear the loading text
+        container.innerHTML = "";
 
-        if (!Array.isArray(appeals) || appeals.length === 0) { // nothing submitted
-            container.appendChild( // show an empty message
-                makeEmpty("You have not submitted any appeals.") // empty-state text
+        if (!Array.isArray(appeals) || appeals.length === 0) {
+            container.appendChild(
+                makeEmpty("You have not submitted any appeals.")
             );
-            return; // done
+            return;
         }
 
-        appeals.forEach(appeal => container.appendChild(createAppealCard(appeal))); // one card per appeal
+        appeals.forEach(appeal => container.appendChild(createAppealCard(appeal)));
 
-    } catch (error) { // request failed
-        container.textContent = error.message; // show the error text
+    } catch (error) {
+        container.textContent = error.message;
     }
 }
 
-function createAppealCard(appeal) { // builds ONE appeal card
-    const card = el("div", "course-card"); // card container
+function createAppealCard(appeal) {
+    const card = el("div", "course-card");
 
     card.append(
-        el("strong", "", appeal.sectionName || "Attendance Appeal"), // title: which section
-        el("p", "muted", appeal.appealReason || ""), // the reason the student wrote
-        el( // status badge
+        el("strong", "", appeal.sectionName || "Attendance Appeal"),
+        el("p", "muted", appeal.appealReason || ""),
+        el(
             "span",
-            getAppealStatusClass(appeal.appealStatus), // colour by status
-            appeal.appealStatus || "Pending" // default to Pending
+            getAppealStatusClass(appeal.appealStatus),
+            appeal.appealStatus || "Pending"
         ),
-        el("p", "muted", `Submitted: ${formatDate(appeal.submittedAt)}`) // submission time
+        el("p", "muted", `Submitted: ${formatDate(appeal.submittedAt)}`)
     );
 
-    if (appeal.supportingDocument) { // the student uploaded a file
-        card.appendChild( // add a link to it
-            createDocumentLink(appeal.supportingDocument, { marginTop: "12px" }) // spacing above the link
+    if (appeal.supportingDocument) {
+        card.appendChild(
+            createDocumentLink(appeal.supportingDocument, { marginTop: "12px" })
         );
     }
 
-    return card; // give the card back
+    return card;
 }

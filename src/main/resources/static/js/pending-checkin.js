@@ -1,13 +1,14 @@
-
 import { auth } from "./firebase.js";
 
 import {
     onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
+// Get the pending check-in ID from the page URL.
 const params = new URLSearchParams(window.location.search);
 const pendingId = params.get("id");
 
+// Get the elements used to display pending check-in information.
 const statusMessage = document.getElementById("statusMessage");
 const pendingDetails = document.getElementById("pendingDetails");
 const sessionIdElement = document.getElementById("sessionId");
@@ -19,10 +20,16 @@ let countdownTimer = null;
 let expired = false;
 let verificationInProgress = false;
 
+// DISPLAY STATUS MESSAGE
+
+// Update the message shown to the student.
 function showMessage(message) {
     statusMessage.textContent = message;
 }
 
+// BASE64URL CONVERSION
+
+// Convert a Base64URL value received from the backend into an ArrayBuffer.
 function base64UrlToBuffer(value) {
     if (typeof value !== "string" || !value) {
         throw new Error("Invalid passkey challenge received from server.");
@@ -47,6 +54,7 @@ function base64UrlToBuffer(value) {
     return bytes.buffer;
 }
 
+// Convert an ArrayBuffer into a Base64URL string for the backend.
 function bufferToBase64Url(buffer) {
     const bytes = new Uint8Array(buffer);
     let binary = "";
@@ -61,6 +69,9 @@ function bufferToBase64Url(buffer) {
         .replace(/=+$/g, "");
 }
 
+// WEBAUTHN ASSERTION DATA
+
+// Decode the challenge and allowed credential IDs received from the backend.
 function decodeAssertionOptions(options) {
     if (!options || typeof options !== "object") {
         throw new Error("Invalid passkey options received from server.");
@@ -87,6 +98,7 @@ function decodeAssertionOptions(options) {
     return decoded;
 }
 
+// Convert the browser's WebAuthn assertion into a format accepted by the backend.
 function encodeAssertionResponse(credential) {
     if (!credential || !credential.response) {
         throw new Error("The browser returned an invalid passkey response.");
@@ -126,6 +138,9 @@ function encodeAssertionResponse(credential) {
     };
 }
 
+// AUTHENTICATED API REQUESTS
+
+// Obtain the Firebase ID token for the currently logged-in student.
 async function getFirebaseToken() {
     const user = auth.currentUser;
 
@@ -136,6 +151,7 @@ async function getFirebaseToken() {
     return await user.getIdToken();
 }
 
+// Send an authenticated request to the Spring Boot backend.
 async function apiRequest(url, options = {}) {
     const token = await getFirebaseToken();
 
@@ -162,6 +178,9 @@ async function apiRequest(url, options = {}) {
     return data;
 }
 
+// LOAD PENDING CHECK-IN
+
+// Retrieve the pending check-in details and initialise the expiry countdown.
 async function loadPendingCheckin() {
     try {
         if (!pendingId) {
@@ -200,6 +219,9 @@ async function loadPendingCheckin() {
     }
 }
 
+// PENDING CHECK-IN COUNTDOWN
+
+// Update the remaining time every second and disable verification when it expires.
 function startCountdown() {
     clearInterval(countdownTimer);
 
@@ -224,6 +246,9 @@ function startCountdown() {
     }, 1000);
 }
 
+// PASSKEY VERIFICATION
+
+// Start the WebAuthn verification process when the student selects the button.
 verifyButton.addEventListener("click", async () => {
     if (verificationInProgress || expired) {
         return;
@@ -331,6 +356,9 @@ verifyButton.addEventListener("click", async () => {
     }
 });
 
+// FIREBASE AUTHENTICATION
+
+// Check the student's login state before loading the pending check-in.
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
         const redirect =

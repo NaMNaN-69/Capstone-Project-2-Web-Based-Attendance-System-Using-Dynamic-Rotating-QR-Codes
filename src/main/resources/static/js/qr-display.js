@@ -1,14 +1,18 @@
-
+// Get the QR image and status elements from the page.
 const qrImage = document.getElementById("qrImage");
 const status = document.getElementById("status");
 const lastUpdated = document.getElementById("lastUpdated");
 
+// Get the attendance session ID from the page URL.
 const params = new URLSearchParams(window.location.search);
 const sessionId = params.get("sessionId");
 
 let previousToken = null;
 let checking = false;
 
+// QR CODE REFRESH
+
+// Retrieve the latest QR token and update the displayed image when it changes.
 async function checkCurrentToken() {
     if (checking) return;
 
@@ -62,6 +66,9 @@ async function checkCurrentToken() {
     }
 }
 
+// CHECK SESSION ID AND START AUTOMATIC REFRESH
+
+// Check that the session ID exists before requesting the current QR token.
 if (!sessionId) {
     status.textContent = "Missing session ID.";
 } else {
@@ -69,6 +76,6 @@ if (!sessionId) {
 
     checkCurrentToken();
 
-    // Check for a new token every 5.5 second.
+    // Check for a new token every 5.5 seconds.
     setInterval(checkCurrentToken, 5500);
 }

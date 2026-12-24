@@ -10,13 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * REFACTOR NOTE
- *
- * Before: this controller used Firestore directly, authenticated the
- * lecturer, checked section ownership and decided every status code.
- * After: those rules are in SessionService (and AuthService). The
- * controller only maps the URL to a service call and turns exceptions
- * into the same 403, 404, 409, 400 and 500 responses as before.
+ * Handles lecturer session creation, retrieval and closure.
  */
 @RestController
 @RequestMapping("/api/sessions")
@@ -28,7 +22,7 @@ public class SessionController {
         this.sessionService = sessionService;
     }
 
-    // Return sections assigned to the logged-in lecturer.
+    // Retrieves sections assigned to the logged-in lecturer.
     @GetMapping("/my-sections")
     public ResponseEntity<?> getMySections(
             @RequestHeader("Authorization") String authorization) {
@@ -52,7 +46,7 @@ public class SessionController {
         }
     }
 
-    // Create a session for one of the lecturer's assigned sections.
+    // Creates an attendance session for one of the lecturer's assigned sections.
     @PostMapping
     public ResponseEntity<?> createSession(
             @RequestHeader("Authorization") String authorization,
@@ -79,7 +73,7 @@ public class SessionController {
         }
     }
 
-    // Close a session belonging to the logged-in lecturer.
+    // Closes an attendance session belonging to the logged-in lecturer.
     @PostMapping("/{sessionId}/close")
     public ResponseEntity<?> closeSession(
             @RequestHeader("Authorization") String authorization,
@@ -106,6 +100,7 @@ public class SessionController {
         }
     }
 
+    // Creates a consistent JSON response for session errors.
     private ResponseEntity<Map<String, String>> error(
             HttpStatus status,
             String message) {

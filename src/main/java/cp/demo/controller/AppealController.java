@@ -13,6 +13,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 
+/**
+ * Handles student appeal submissions and lecturer appeal reviews.
+ */
 @RestController
 @RequestMapping("/api/appeals")
 public class AppealController {
@@ -23,7 +26,7 @@ public class AppealController {
         this.appealService = appealService;
     }
 
-    // Student submits an appeal.
+    // Student submits an appeal with an optional supporting document.
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> submitAppeal(
             @RequestHeader(value = "Authorization", required = false)
@@ -57,8 +60,7 @@ public class AppealController {
         }
     }
 
-    // Opens the supporting document of an appeal. Only the student who sent
-    // the appeal and the lecturer of that class are allowed.
+    // Only the student who submitted the appeal and the assigned lecturer may access its document.
     @GetMapping("/{appealId}/document")
     public ResponseEntity<?> getDocument(
             @RequestHeader(value = "Authorization", required = false)
@@ -94,7 +96,7 @@ public class AppealController {
         }
     }
 
-    // Student views their appeals.
+    // Student views their submitted appeals.
     @GetMapping("/my")
     public ResponseEntity<?> getMyAppeals(
             @RequestHeader(value = "Authorization", required = false)
@@ -118,7 +120,7 @@ public class AppealController {
         }
     }
 
-    // Lecturer views appeals for their assigned sections.
+    // Lecturer views appeals belonging to their assigned sections.
     @GetMapping("/lecturer")
     public ResponseEntity<?> getLecturerAppeals(
             @RequestHeader(value = "Authorization", required = false)
@@ -142,7 +144,7 @@ public class AppealController {
         }
     }
 
-    // Lecturer approves or rejects an appeal.
+    // Lecturer approves or rejects a submitted appeal.
     @PostMapping("/{appealId}/decision")
     public ResponseEntity<?> reviewAppeal(
             @RequestHeader(value = "Authorization", required = false)
@@ -174,6 +176,7 @@ public class AppealController {
         }
     }
 
+    // Creates a consistent JSON response for controller errors.
     private ResponseEntity<Map<String, String>> error(
             HttpStatus status,
             String message) {

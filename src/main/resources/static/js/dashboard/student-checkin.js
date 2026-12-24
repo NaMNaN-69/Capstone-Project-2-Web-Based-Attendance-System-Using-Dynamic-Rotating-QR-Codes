@@ -1,92 +1,92 @@
-// student-checkin.js — the student's "Check In" tab: opens the camera and scans the lecturer's QR code.
+// Handles QR scanning through the student's device camera.
 
-import { $ } from "./utils.js"; // getElementById shortcut
+import { $ } from "./utils.js";
 
-let qrReaderControls = null; // handle returned by the QR library so we can stop the camera later
+let qrReaderControls = null; // Stores the QR scanner controls so the camera can be stopped.
 
-export function initCheckin() { // attaches the Start/Stop camera button behaviour
-    $("startCameraButton").addEventListener("click", startCamera); // Start button -> startCamera()
+export function initCheckin() {
+    $("startCameraButton").addEventListener("click", startCamera);
 
-    $("stopCameraButton").addEventListener("click", () => { // Stop button
-        stopCamera(); // turn the camera off
-        $("cameraMessage").textContent = "Camera stopped."; // tell the student
+    $("stopCameraButton").addEventListener("click", () => {
+        stopCamera();
+        $("cameraMessage").textContent = "Camera stopped.";
     });
 }
 
-export function stopCamera() { // turns the camera off and resets the buttons (also used when logging out)
-    if (qrReaderControls) { // the camera is running
-        qrReaderControls.stop(); // stop scanning + release the camera
-        qrReaderControls = null; // forget the handle
+export function stopCamera() {
+    if (qrReaderControls) {
+        qrReaderControls.stop();
+        qrReaderControls = null;
     }
 
-    const video = $("cameraPreview"); // the <video> preview
+    const video = $("cameraPreview");
 
-    video.srcObject = null; // detach the camera stream
-    video.hidden = true; // hide the preview
+    video.srcObject = null;
+    video.hidden = true;
 
-    $("startCameraButton").disabled = false; // Start can be pressed again
-    $("stopCameraButton").disabled = true; // Stop is useless now
+    $("startCameraButton").disabled = false;
+    $("stopCameraButton").disabled = true;
 }
 
-async function startCamera() { // loads the QR library, starts the camera and begins scanning
-    const video = $("cameraPreview"); // video preview element
-    const message = $("cameraMessage"); // status text under the camera
+async function startCamera() {
+    const video = $("cameraPreview");
+    const message = $("cameraMessage");
 
     try {
-        const { BrowserQRCodeReader } = await import( // load the QR scanner library only when needed
-            "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm" // library URL
+        const { BrowserQRCodeReader } = await import(
+            "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm"
         );
 
-        const reader = new BrowserQRCodeReader(); // create the scanner
+        const reader = new BrowserQRCodeReader();
 
-        message.textContent = "Starting camera..."; // feedback
+        message.textContent = "Starting camera...";
 
-        qrReaderControls = await reader.decodeFromVideoDevice( // start the default camera and scan frames
-            undefined, // undefined = use the default camera
-            video, // show the camera in this <video>
-            result => { // called whenever a frame is scanned
-                if (result) { // a QR code was actually found
-                    handleScan(result.getText(), message); // process the QR text
+        qrReaderControls = await reader.decodeFromVideoDevice(
+            undefined,
+            video,
+            result => {
+                if (result) {
+                    handleScan(result.getText(), message);
                 }
             }
         );
 
-        video.hidden = false; // show the preview now that the camera works
+        video.hidden = false;
 
-        $("startCameraButton").disabled = true; // can't start twice
-        $("stopCameraButton").disabled = false; // allow stopping
+        $("startCameraButton").disabled = true;
+        $("stopCameraButton").disabled = false;
 
-        message.textContent = // instruction for the student
+        message.textContent =
             "Camera is active. Point it at the lecturer's QR code.";
 
-    } catch (error) { // permission denied / no camera / no HTTPS
-        console.error("Camera error:", error); // log for debugging
+    } catch (error) {
+        console.error("Camera error:", error);
 
-        message.textContent = // friendly error
+        message.textContent =
             "Unable to start camera. Check camera permission and HTTPS connection.";
     }
 }
 
-function handleScan(scannedValue, message) { // checks the scanned QR is a safe link, then opens it (continues check-in flow)
-    message.textContent = "QR code detected. Opening check-in..."; // feedback
+function handleScan(scannedValue, message) {
+    message.textContent = "QR code detected. Opening check-in...";
 
-    stopCamera(); // stop scanning so it doesn't trigger again
+    stopCamera();
 
     try {
-        const scannedUrl = new URL(scannedValue); // parse the QR text as a URL (throws if it isn't one)
+        const scannedUrl = new URL(scannedValue);
 
-        if ( // only allow safe links
-            scannedUrl.protocol === "https:" || // secure sites
-            scannedUrl.hostname === "localhost" // or local testing
+        if (
+            scannedUrl.protocol === "https:" ||
+            scannedUrl.hostname === "localhost"
         ) {
-            window.location.href = scannedUrl.href; // go to the check-in page from the QR
-        } else { // http:// or other weird protocol
-            message.textContent = // reject it
+            window.location.href = scannedUrl.href;
+        } else {
+            message.textContent =
                 "The scanned QR code is not a valid attendance link.";
         }
 
-    } catch { // the QR text wasn't a URL at all
-        message.textContent = // reject it
+    } catch {
+        message.textContent =
             "The scanned QR code is not a valid attendance link.";
     }
 }

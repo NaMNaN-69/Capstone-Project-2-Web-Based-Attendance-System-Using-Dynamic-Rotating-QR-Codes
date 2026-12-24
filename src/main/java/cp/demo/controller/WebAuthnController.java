@@ -12,14 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * REFACTOR NOTE
- *
- * Before: about 450 lines containing every passkey rule (one passkey per
- * account, no sharing between accounts, challenge handling, recording the
- * attendance after verification).
- * After: all rules are in WebAuthnService. This controller only receives
- * the request, calls the service, and maps the outcome to the same status
- * codes and messages as before.
+ * Handles passkey registration, verification and reset requests.
  */
 @RestController
 @RequestMapping("/api/webauthn")
@@ -31,10 +24,7 @@ public class WebAuthnController {
         this.webAuthnService = webAuthnService;
     }
 
-    // --------------------------------------------------
-    // PASSKEY STATUS
-    // --------------------------------------------------
-
+    // Retrieves the passkey registration status of the logged-in user.
     @GetMapping("/status")
     public ResponseEntity<?> status(
             @RequestHeader(value = "Authorization", required = false)
@@ -53,11 +43,7 @@ public class WebAuthnController {
         }
     }
 
-    // --------------------------------------------------
-    // PASSKEY RESET (student asks, lecturer approves)
-    // --------------------------------------------------
-
-    // Student: ask the lecturer to remove my passkey.
+    // Student requests lecturer approval to reset their passkey.
     @PostMapping("/reset-request")
     public ResponseEntity<?> requestPasskeyReset(
             @RequestHeader(value = "Authorization", required = false)
@@ -79,7 +65,7 @@ public class WebAuthnController {
         }
     }
 
-    // Lecturer: list the open reset requests from my students.
+    // Lecturer retrieves outstanding passkey reset requests from their students.
     @GetMapping("/reset-requests")
     public ResponseEntity<?> getResetRequests(
             @RequestHeader(value = "Authorization", required = false)
@@ -102,7 +88,7 @@ public class WebAuthnController {
         }
     }
 
-    // Lecturer: approve a reset, which deletes the student's passkey.
+    // Lecturer approves a reset request and removes the student's existing passkey.
     @PostMapping("/reset-requests/{studentId}/approve")
     public ResponseEntity<?> approvePasskeyReset(
             @RequestHeader(value = "Authorization", required = false)
@@ -130,10 +116,7 @@ public class WebAuthnController {
         }
     }
 
-    // --------------------------------------------------
-    // PASSKEY REGISTRATION
-    // --------------------------------------------------
-
+    // Generates the challenge and options required for passkey registration.
     @PostMapping(
             value = "/register/options",
             produces = MediaType.APPLICATION_JSON_VALUE)
@@ -160,6 +143,7 @@ public class WebAuthnController {
         }
     }
 
+    // Completes registration using the credential returned by the browser.
     @PostMapping("/register/finish")
     public ResponseEntity<?> finishRegistration(
             @RequestHeader(value = "Authorization", required = false)
@@ -192,10 +176,7 @@ public class WebAuthnController {
         }
     }
 
-    // --------------------------------------------------
-    // PASSKEY VERIFICATION FOR A SPECIFIC PENDING CHECK-IN
-    // --------------------------------------------------
-
+    // Generates the challenge and options for verifying a specific pending check-in.
     @PostMapping(
             value = "/verify/options",
             produces = MediaType.APPLICATION_JSON_VALUE)
@@ -228,6 +209,7 @@ public class WebAuthnController {
         }
     }
 
+    // Completes passkey verification and records attendance after successful verification.
     @PostMapping("/verify/finish")
     public ResponseEntity<?> finishVerification(
             @RequestHeader(value = "Authorization", required = false)
@@ -264,7 +246,7 @@ public class WebAuthnController {
         }
     }
 
-    // Turn a service ApiException into a JSON error response.
+    // Converts an ApiException into its corresponding JSON error response.
     private ResponseEntity<?> error(ApiException e) {
         return ResponseEntity.status(e.getStatus())
                 .body(Map.of("message", e.getMessage()));

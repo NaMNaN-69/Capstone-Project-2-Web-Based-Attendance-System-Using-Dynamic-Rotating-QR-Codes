@@ -5,16 +5,19 @@ import {
     signOut
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
+// Get the login form and its input elements.
 const form = document.getElementById("loginForm");
 const identity = document.getElementById("identity");
 const password = document.getElementById("password");
 const loginButton = document.getElementById("loginButton");
 const message = document.getElementById("message");
 
+// Get the passkey registration dialog and its steps.
 const dialog = document.getElementById("passkeyDialog");
 const stepOne = document.getElementById("passkeyStepOne");
 const stepTwo = document.getElementById("passkeyStepTwo");
 
+// Get the buttons used to navigate and confirm passkey registration.
 const cancelButton = document.getElementById("cancelPasskey");
 const continueButton = document.getElementById("continuePasskey");
 const backButton = document.getElementById("backPasskey");
@@ -24,6 +27,9 @@ const passkeyMessage = document.getElementById("passkeyMessage");
 
 let currentRole = null;
 
+// REDIRECT HANDLING
+
+// Validate the redirect URL to ensure that navigation stays within this website.
 function getSafeRedirect() {
 
     const params = new URLSearchParams(window.location.search);
@@ -54,6 +60,7 @@ function getSafeRedirect() {
     }
 }
 
+// Navigate to the validated redirect destination or the dashboard.
 function goToNextPage() {
 
     const redirect = getSafeRedirect();
@@ -66,6 +73,9 @@ function goToNextPage() {
     window.location.replace("/dashboard.html");
 }
 
+// BASE64URL CONVERSION
+
+// Convert a Base64URL string into a byte array for WebAuthn.
 function decodeBase64Url(value) {
 
     const base64 = value
@@ -83,6 +93,7 @@ function decodeBase64Url(value) {
     );
 }
 
+// Convert an ArrayBuffer into a Base64URL string for the backend.
 function encodeBase64Url(buffer) {
 
     const bytes = new Uint8Array(buffer);
@@ -98,6 +109,9 @@ function encodeBase64Url(buffer) {
         .replace(/=+$/g, "");
 }
 
+// WEBAUTHN REGISTRATION DATA
+
+// Decode the registration challenge, user ID and excluded credentials.
 function decodeCreationOptions(options) {
 
     const publicKeyOptions = options.publicKey ?? options;
@@ -126,6 +140,7 @@ function decodeCreationOptions(options) {
     return publicKeyOptions;
 }
 
+// Convert the browser's passkey registration response into a format accepted by the backend.
 function encodeRegistrationResponse(credential) {
 
     const response = {
@@ -153,6 +168,9 @@ function encodeRegistrationResponse(credential) {
     };
 }
 
+// PASSKEY REGISTRATION POP-UP
+
+// Display the first step of the passkey registration dialog.
 function showPasskeyPopup() {
 
     stepOne.hidden = false;
@@ -163,6 +181,7 @@ function showPasskeyPopup() {
     dialog.showModal();
 }
 
+// Close the dialog and reset its displayed steps and message.
 function closePasskeyPopup() {
 
     dialog.close();
@@ -173,6 +192,7 @@ function closePasskeyPopup() {
     passkeyMessage.textContent = "";
 }
 
+// Cancel passkey registration and sign out the current user.
 async function cancelRegistration() {
 
     closePasskeyPopup();
@@ -185,6 +205,7 @@ async function cancelRegistration() {
         "Passkey registration is required to access the system.";
 }
 
+// Handle navigation from the first registration step to the second.
 continueButton.addEventListener("click", () => {
 
     stepOne.hidden = true;
@@ -193,6 +214,7 @@ continueButton.addEventListener("click", () => {
     passkeyMessage.textContent = "";
 });
 
+// Return to the first registration step.
 backButton.addEventListener("click", () => {
 
     stepTwo.hidden = true;
@@ -201,11 +223,15 @@ backButton.addEventListener("click", () => {
     passkeyMessage.textContent = "";
 });
 
+// Handle cancellation of passkey registration.
 cancelButton.addEventListener(
     "click",
     cancelRegistration
 );
 
+// REGISTER PASSKEY
+
+// Request registration options, create a passkey and submit the response to the backend.
 async function registerPasskey() {
 
     if (!auth.currentUser) {
@@ -222,6 +248,7 @@ async function registerPasskey() {
 
     const token = await auth.currentUser.getIdToken();
 
+    // Request passkey registration options from the backend.
     const optionsResponse = await fetch(
         "/api/webauthn/register/options",
         {
@@ -242,6 +269,7 @@ async function registerPasskey() {
         );
     }
 
+    // Ask the browser to create a passkey using the received options.
     const credential = await navigator.credentials.create({
         publicKey: decodeCreationOptions(options)
     });
@@ -252,6 +280,7 @@ async function registerPasskey() {
         );
     }
 
+    // Submit the newly created passkey credential to the backend.
     const finishResponse = await fetch(
         "/api/webauthn/register/finish",
         {
@@ -276,6 +305,7 @@ async function registerPasskey() {
         );
     }
 
+    // Confirm that the backend recognises the passkey as registered.
     const statusResponse = await fetch(
         "/api/webauthn/status",
         {
@@ -297,6 +327,7 @@ async function registerPasskey() {
     goToNextPage();
 }
 
+// Handle confirmation of passkey registration.
 confirmButton.addEventListener("click", async () => {
 
     confirmButton.disabled = true;
@@ -328,6 +359,9 @@ confirmButton.addEventListener("click", async () => {
     }
 });
 
+// LOGIN FORM SUBMISSION
+
+// Look up the email linked to the Sunway ID and authenticate the user with Firebase.
 form.addEventListener("submit", async (event) => {
 
     event.preventDefault();

@@ -10,13 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * REFACTOR NOTE
- *
- * Before: this controller talked to Firestore and Firebase directly and
- * decided who may log in.
- * After: it only receives the request, calls AuthService, and turns the
- * result (or the ApiException) into an HTTP response. The rules, status
- * codes and messages are unchanged.
+ * Handles student login lookup and authentication session verification.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -28,6 +22,7 @@ public class AuthController {
         this.authService = authService;
     }
 
+    // Retrieves the student's email using their Sunway ID.
     @PostMapping("/lookup")
     public ResponseEntity<Map<String, String>> lookupUser(
             @RequestBody Map<String, String> request) {
@@ -48,6 +43,7 @@ public class AuthController {
         }
     }
 
+    // Verifies the Firebase authentication token supplied by the user.
     @PostMapping("/session")
     public ResponseEntity<Map<String, String>> verifySession(
             @RequestHeader(value = "Authorization", required = false)
@@ -67,6 +63,7 @@ public class AuthController {
         }
     }
 
+    // Creates a consistent JSON response for authentication errors.
     private ResponseEntity<Map<String, String>> error(
             HttpStatus status,
             String message) {

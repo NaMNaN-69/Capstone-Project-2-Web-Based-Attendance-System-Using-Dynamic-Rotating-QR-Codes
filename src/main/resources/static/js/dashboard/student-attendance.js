@@ -1,246 +1,238 @@
-// student-attendance.js — the student's "Dashboard" tab: overall %, course cards, recent attendance.
+// Displays student attendance statistics, course sections and recent check-ins.
 
-import { apiRequest } from "./api.js"; // sends requests to the backend
-import { // helper functions from utils.js
-    $, // getElementById shortcut
-    el, // element creator
-    makeEmpty, // grey "empty" paragraph
-    getStatusClass, // status -> badge colour class
-    formatSessionTimes, // "Wed, 9 Dec 2026, 10:00 AM - 10:30 AM"
-    formatPercent // "88%" or "--"
+import { apiRequest } from "./api.js";
+import {
+    $,
+    el,
+    makeEmpty,
+    getStatusClass,
+    formatSessionTimes,
+    formatPercent
 } from "./utils.js";
-import { openAppealForm } from "./student-appeals.js"; // used by the Appeal button on a course card
+import { openAppealForm } from "./student-appeals.js";
 
-let appealedRecordIds = new Set(); // attendance record IDs the student already appealed (to block duplicates)
+let appealedRecordIds = new Set(); // Stores attendance records that already have appeals.
 
-export async function loadStudentAttendance() { // loads and shows everything on the student dashboard tab
-    const overallValue = $("overallAttendanceValue"); // the big "Overall Attendance" number
-    const pendingValue = $("pendingAppealsValue"); // the "Appeals Pending" number
-    const classesContainer = $("studentClassesContainer"); // where course cards go
-    const recentContainer = $("recentCheckinsContainer"); // where recent attendance goes
+export async function loadStudentAttendance() {
+    const overallValue = $("overallAttendanceValue");
+    const pendingValue = $("pendingAppealsValue");
+    const classesContainer = $("studentClassesContainer");
+    const recentContainer = $("recentCheckinsContainer");
 
-    classesContainer.replaceChildren( // replace everything inside with a loading text
-        makeEmpty("Loading your course sections...") // temporary message
+    classesContainer.replaceChildren(
+        makeEmpty("Loading your course sections...")
     );
-    recentContainer.replaceChildren( // same for the recent list
-        makeEmpty("Loading attendance records...") // temporary message
+    recentContainer.replaceChildren(
+        makeEmpty("Loading attendance records...")
     );
 
-    overallValue.textContent = "--"; // reset while loading
-    pendingValue.textContent = "--"; // reset while loading
+    overallValue.textContent = "--";
+    pendingValue.textContent = "--";
 
     try {
-        const data = await apiRequest("/api/attendance/my-classes"); // GET the student's classes + attendance
+        const data = await apiRequest("/api/attendance/my-classes");
 
-        overallValue.textContent = formatPercent(data.overallPercentage); // show overall attendance %
-        pendingValue.textContent = data.pendingAppeals ?? 0; // show pending appeals count (0 if missing)
+        overallValue.textContent = formatPercent(data.overallPercentage);
+        pendingValue.textContent = data.pendingAppeals ?? 0;
 
-        renderRecentCheckins( // draw the recent attendance list
-            data.recentCheckins || data.recentAttendance || [] // backend may use either field name
+        renderRecentCheckins(
+            data.recentCheckins || data.recentAttendance || []
         );
 
-        await loadAppealedRecordIds(); // fetch appeals first so the Appeal button knows what is already appealed
-        renderStudentClasses(data.classes || []); // draw the course cards
+        await loadAppealedRecordIds();
+        renderStudentClasses(data.classes || []);
 
-    } catch (error) { // the main request failed
-        console.error("Student attendance error:", error); // log for debugging
+    } catch (error) {
+        console.error("Student attendance error:", error);
 
-        classesContainer.textContent = error.message; // show the error where the courses would be
-        recentContainer.textContent = "Unable to load attendance records."; // generic error for the recent list
+        classesContainer.textContent = error.message;
+        recentContainer.textContent = "Unable to load attendance records.";
     }
 }
 
-async function loadAppealedRecordIds() { // fills appealedRecordIds from the backend (failure is non-fatal)
+async function loadAppealedRecordIds() {
     try {
-        const appeals = await apiRequest("/api/appeals/my"); // GET this student's submitted appeals
+        const appeals = await apiRequest("/api/appeals/my");
 
-        appealedRecordIds = new Set( // Set = fast "has this id?" lookups
-            (Array.isArray(appeals) ? appeals : []) // make sure we have an array
-                .map(appeal => String(appeal.attendanceRecordId || "")) // take each appeal's record id as text
-                .filter(Boolean) // drop empty ids
+        appealedRecordIds = new Set(
+            (Array.isArray(appeals) ? appeals : [])
+                .map(appeal => String(appeal.attendanceRecordId || ""))
+                .filter(Boolean)
         );
-    } catch (error) { // if this fails…
-        console.error("Unable to load submitted appeals:", error); // …just log it; the dashboard still works
+    } catch (error) {
+        console.error("Unable to load submitted appeals:", error);
     }
 }
 
-// -----------------------------------------------------
-// Course cards
-// -----------------------------------------------------
+function renderStudentClasses(classes) {
+    const container = $("studentClassesContainer");
 
-function renderStudentClasses(classes) { // draws all course cards (or an empty message)
-    const container = $("studentClassesContainer"); // where the cards go
+    container.innerHTML = "";
 
-    container.innerHTML = ""; // clear the loading text
-
-    if (!classes.length) { // no enrolled classes
-        container.appendChild( // show a message instead
-            makeEmpty("You are not currently enrolled in any classes.") // empty-state text
+    if (!classes.length) {
+        container.appendChild(
+            makeEmpty("You are not currently enrolled in any classes.")
         );
-        return; // nothing more to draw
+        return;
     }
 
-    const list = el("div", "course-list"); // wrapper that stacks the cards
+    const list = el("div", "course-list");
 
-    classes.forEach(classData => list.appendChild(createClassCard(classData))); // one card per class
+    classes.forEach(classData => list.appendChild(createClassCard(classData)));
 
-    container.appendChild(list); // put the list on the page
+    container.appendChild(list);
 }
 
-function createClassCard(classData) { // builds ONE course card (title, status, percentages, Appeal button)
-    const courseLabel = // text like "Software Engineering - G1"
-        `${classData.courseName || classData.courseId || "Course"} - ` + // course name, else id, else "Course"
-        `${classData.groupNumber || "Section"}`; // group number, else "Section"
+function createClassCard(classData) {
+    const courseLabel =
+        `${classData.courseName || classData.courseId || "Course"} - ` +
+        `${classData.groupNumber || "Section"}`;
 
-    const card = el("div", "course-card"); // the card container
+    const card = el("div", "course-card");
 
-    const top = el("div", "course-top"); // top row: title on left, status on right
+    const top = el("div", "course-top");
 
-    const statusBox = el("div", "course-status"); // right side: a small label above the status badge
+    const statusBox = el("div", "course-status");
     statusBox.append(
-        el("span", "course-status-label", "Recent class status"), // the label
-        el( // the status badge (Present / Absent / Excused)
-            "span", // inline badge
-            getStatusClass(classData.latestStatus), // colour by status
-            classData.latestStatus || "No records" // text of the latest status
+        el("span", "course-status-label", "Recent class status"),
+        el(
+            "span",
+            getStatusClass(classData.latestStatus),
+            classData.latestStatus || "No records"
         )
     );
 
     top.append(
-        el("div", "course-title", courseLabel), // the title
-        statusBox // label + badge
+        el("div", "course-title", courseLabel),
+        statusBox
     );
 
-    const details = el( // small grey line under the title
+    const details = el(
         "div",
         "course-details",
-        `${classData.classType || "Class"} | ${classData.semester || ""}` // e.g. "Lecture | Sem 1"
+        `${classData.classType || "Class"} | ${classData.semester || ""}`
     );
 
-    const sectionHeading = el("p", "muted", "Section Attendance"); // label for this section's %
-    sectionHeading.style.margin = "15px 0 0"; // spacing above
+    const sectionHeading = el("p", "muted", "Section Attendance");
+    sectionHeading.style.margin = "15px 0 0";
 
-    const percentage = el("h2", "", formatPercent(classData.percentage)); // big section attendance %
-    percentage.style.color = "#092b75"; // dark blue
-    percentage.style.margin = "5px 0"; // spacing
+    const percentage = el("h2", "", formatPercent(classData.percentage));
+    percentage.style.color = "#092b75";
+    percentage.style.margin = "5px 0";
 
-    const count = el( // "1 attended / 2 sessions"
+    const count = el(
         "p",
         "muted",
-        `${classData.presentSessions ?? 0} attended / ` + // sessions attended
-        `${classData.totalSessions ?? 0} sessions` // total sessions held
+        `${classData.presentSessions ?? 0} attended / ` +
+        `${classData.totalSessions ?? 0} sessions`
     );
 
-    const courseHeading = el("p", "muted", "Overall Course Attendance"); // label for lecture + tutorial combined
-    courseHeading.style.margin = "15px 0 5px"; // spacing
+    const courseHeading = el("p", "muted", "Overall Course Attendance");
+    courseHeading.style.margin = "15px 0 5px";
 
-    const coursePercentage = el( // combined course %
+    const coursePercentage = el(
         "h3",
         "",
-        formatPercent(classData.coursePercentage) // "60%" or "--"
+        formatPercent(classData.coursePercentage)
     );
-    coursePercentage.style.color = "#2563a6"; // lighter blue
-    coursePercentage.style.margin = "0 0 5px"; // spacing
+    coursePercentage.style.color = "#2563a6";
+    coursePercentage.style.margin = "0 0 5px";
 
-    const courseCount = el( // "3 attended / 5 sessions across this course"
+    const courseCount = el(
         "p",
         "muted",
-        classData.courseTotalSessions == null // backend didn't send course totals
-            ? "" // so show nothing
-            : `${classData.coursePresentSessions} attended / ` + // course sessions attended
-            `${classData.courseTotalSessions} sessions across this course` // course sessions total
+        classData.courseTotalSessions == null
+            ? ""
+            : `${classData.coursePresentSessions} attended / ` +
+            `${classData.courseTotalSessions} sessions across this course`
     );
 
-    card.append( // assemble the card in display order
-        top, // title + badge
-        details, // class type | semester
-        sectionHeading, // "Section Attendance"
-        percentage, // section %
-        count, // section counts
-        courseHeading, // "Overall Course Attendance"
-        coursePercentage, // course %
-        courseCount, // course counts
-        createCardBottom(classData, courseLabel) // Appeal button area
+    card.append(
+        top,
+        details,
+        sectionHeading,
+        percentage,
+        count,
+        courseHeading,
+        coursePercentage,
+        courseCount,
+        createCardBottom(classData, courseLabel)
     );
 
-    return card; // give the card back
+    return card;
 }
 
-function createCardBottom(classData, courseLabel) { // builds the bottom row; shows an Appeal button only if absent
-    const bottom = el("div", "course-bottom"); // bottom row container
+function createCardBottom(classData, courseLabel) {
+    const bottom = el("div", "course-bottom");
 
-    const canAppeal = // true only when the latest record is Absent AND has an id to appeal against
-        String(classData.latestStatus || "").toLowerCase() === "absent" && // latest status is absent
-        classData.latestAttendanceRecordId; // and we know which record
+    const canAppeal =
+        String(classData.latestStatus || "").toLowerCase() === "absent" &&
+        classData.latestAttendanceRecordId;
 
-    if (!canAppeal) { // no appeal possible
-        bottom.appendChild(el("span", "muted", " ")); // empty spacer keeps the layout the same
-        return bottom; // done
+    if (!canAppeal) {
+        bottom.appendChild(el("span", "muted", " "));
+        return bottom;
     }
 
-    const appealButton = el("button", "primary-button", "Appeal"); // the Appeal button
+    const appealButton = el("button", "primary-button", "Appeal");
 
-    appealButton.addEventListener("click", () => { // when the student clicks Appeal
-        const recordId = String(classData.latestAttendanceRecordId); // the record being appealed (as text)
+    appealButton.addEventListener("click", () => {
+        const recordId = String(classData.latestAttendanceRecordId);
 
-        if (appealedRecordIds.has(recordId)) { // already appealed this one
-            alert( // tell the student
+        if (appealedRecordIds.has(recordId)) {
+            alert(
                 "You have already submitted an appeal for this attendance session."
             );
-            return; // don't open the form again
+            return;
         }
 
-        openAppealForm(recordId, courseLabel); // fill the form and jump to the My Appeals tab
+        openAppealForm(recordId, courseLabel);
     });
 
-    bottom.appendChild(appealButton); // add the button to the row
+    bottom.appendChild(appealButton);
 
-    return bottom; // give the row back
+    return bottom;
 }
 
-// -----------------------------------------------------
-// Recent attendance
-// -----------------------------------------------------
+function renderRecentCheckins(records) {
+    const container = $("recentCheckinsContainer");
 
-function renderRecentCheckins(records) { // draws the "Recent Attendance" list
-    const container = $("recentCheckinsContainer"); // where the list goes
+    container.innerHTML = "";
 
-    container.innerHTML = ""; // clear the loading text
-
-    if (!records.length) { // nothing recorded yet
-        container.appendChild( // show an empty message
-            makeEmpty("No attendance records are available yet.") // empty-state text
+    if (!records.length) {
+        container.appendChild(
+            makeEmpty("No attendance records are available yet.")
         );
-        return; // nothing more to draw
+        return;
     }
 
-    const list = el("div", "recent-list"); // wrapper that stacks the items
+    const list = el("div", "recent-list");
 
-    records.forEach(record => { // one item per record
-        const left = el("div"); // left side: course name + date
+    records.forEach(record => {
+        const left = el("div");
         left.append(
-            el("strong", "", record.courseName || record.courseId || "Course"), // course name (bold)
-            el( // session date and start - end time under it (no seconds)
+            el("strong", "", record.courseName || record.courseId || "Course"),
+            el(
                 "p",
                 "muted",
-                formatSessionTimes(record.sessionDate, record.sessionEndTime) // e.g. "Wed, 9 Dec 2026, 10:00 AM - 10:30 AM"
+                formatSessionTimes(record.sessionDate, record.sessionEndTime)
             )
         );
 
-        const status = el( // right side: status badge
+        const status = el(
             "span",
-            getStatusClass(record.attendanceStatus), // colour by status
-            record.attendanceStatus || "Unknown" // status text
+            getStatusClass(record.attendanceStatus),
+            record.attendanceStatus || "Unknown"
         );
 
-        const row = el("div", "recent-row"); // row layout (left + right)
-        row.append(left, status); // put both in the row
+        const row = el("div", "recent-row");
+        row.append(left, status);
 
-        const item = el("div", "recent-item"); // white card around the row
-        item.appendChild(row); // put the row inside the card
+        const item = el("div", "recent-item");
+        item.appendChild(row);
 
-        list.appendChild(item); // add the card to the list
+        list.appendChild(item);
     });
 
-    container.appendChild(list); // put the list on the page
+    container.appendChild(list);
 }

@@ -16,6 +16,7 @@ public class EnrollmentRepository {
         this.db = db;
     }
 
+    // Checks whether a student is enrolled in a particular section.
     public boolean isEnrolled(
             String studentId,
             String sectionId) throws Exception {
@@ -30,6 +31,7 @@ public class EnrollmentRepository {
         return !result.isEmpty();
     }
 
+    // Retrieves the section IDs associated with a student.
     public Set<String> findSectionIdsByStudentId(
             String studentId) throws Exception {
 
@@ -43,6 +45,7 @@ public class EnrollmentRepository {
         for (var enrollment : enrollments) {
             String sectionId = enrollment.getString("section_id");
 
+            // Ignore missing or blank section IDs and avoid duplicate entries.
             if (sectionId != null && !sectionId.isBlank()) {
                 sectionIds.add(sectionId);
             }
@@ -51,6 +54,7 @@ public class EnrollmentRepository {
         return sectionIds;
     }
 
+    // Retrieves the student IDs enrolled in a particular section.
     public Set<String> findStudentIdsBySectionId(
             String sectionId) throws Exception {
 
@@ -64,6 +68,7 @@ public class EnrollmentRepository {
         for (var enrollment : enrollments) {
             String studentId = enrollment.getString("student_id");
 
+            // Ignore missing or blank student IDs and avoid duplicate entries.
             if (studentId != null && !studentId.isBlank()) {
                 studentIds.add(studentId);
             }

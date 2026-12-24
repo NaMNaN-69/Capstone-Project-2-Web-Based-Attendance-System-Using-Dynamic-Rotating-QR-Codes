@@ -1,6 +1,5 @@
 package cp.demo.service;
 
-
 import cp.demo.exception.ApiException;
 import cp.demo.model.Appeal;
 import cp.demo.model.AttendanceRecord;
@@ -30,6 +29,8 @@ import java.util.*;
 @Service
 public class AppealService {
 
+    // Dependencies used to authenticate users and retrieve or update
+    // appeal, attendance, session, section and user records.
     private final AuthService authService;
     private final AppealRepository appealRepository;
     private final AttendanceRecordRepository attendanceRepository;
@@ -39,10 +40,11 @@ public class AppealService {
     private final UserRepository userRepository;
 
     // Folder on the server's disk where supporting documents are saved.
-    // Free to use: no Firebase Storage and no billing are needed.
+    // This avoids requiring Firebase Storage for uploaded appeal documents.
     @Value("${app.appeals.upload-dir:uploads/appeals}")
     private String uploadDir;
 
+    // Initialise the service dependencies through constructor injection.
     public AppealService(
             AuthService authService,
             AppealRepository appealRepository,
@@ -68,8 +70,10 @@ public class AppealService {
             String appealReason,
             MultipartFile supportingDocument) throws Exception {
 
+        // Authenticate the requester and ensure the account has the student role.
         User student = authService.requireDashboardStudent(authorization);
 
+        // Reject requests with a missing attendance record ID or appeal reason.
         if (attendanceRecordId == null
                 || attendanceRecordId.isBlank()
                 || appealReason == null
@@ -80,15 +84,19 @@ public class AppealService {
                     "Attendance record and appeal reason are required.");
         }
 
+        // Limit the appeal reason to prevent excessively long submissions.
         if (appealReason.trim().length() > 2000) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "Appeal reason cannot exceed 2000 characters.");
         }
 
+        // Retrieve the attendance record using the authenticated student's ID.
+        // This ensures that a student cannot submit an appeal for another student's record.
         AttendanceRecord attendance = findAttendance(
                 student.getId(), attendanceRecordId);
 
+        // Only records belonging to the student with an Absent status can be appealed.
         if (attendance == null
                 || !"Absent".equalsIgnoreCase(
                         attendance.getAttendanceStatus())) {
@@ -98,6 +106,8 @@ public class AppealService {
                     "You can only appeal your own Absent attendance record.");
         }
 
+        // Retrieve the session and section linked to the attendance record.
+        // These checks also ensure the related records exist before creating the appeal.
         Session session = sessionRepository
                 .findById(attendance.getSessionId())
                 .orElseThrow(() -> new ApiException(
@@ -109,6 +119,8 @@ public class AppealService {
                         HttpStatus.NOT_FOUND,
                         "Section was not found."));
 
+        // Prevent duplicate appeals by checking whether this student
+        // has already submitted an appeal for the same attendance session.
         if (appealRepository.hasAppealForStudentAndSession(
                 student.getId(), attendance.getSessionId())) {
 
@@ -117,6 +129,7 @@ public class AppealService {
                     "You have already submitted an appeal for this session.");
         }
 
+        // Create a new appeal with a unique ID and an initial Pending status.
         Appeal appeal = new Appeal();
         appeal.setAppealId(UUID.randomUUID().toString());
         appeal.setAttendanceRecordId(attendanceRecordId);
@@ -127,6 +140,8 @@ public class AppealService {
 
         String uploadedPath = null;
 
+        // Supporting documents are optional.
+        // Upload the file only when the student has attached a document.
         if (supportingDocument != null
                 && !supportingDocument.isEmpty()) {
 
@@ -135,15 +150,19 @@ public class AppealService {
                     appeal.getAppealId(),
                     supportingDocument);
 
-            // Firestore keeps only this reference. The file itself is opened
-            // through getDocument, which checks who is asking.
+            // Firestore stores the document endpoint rather than the file itself.
+            // The actual file is retrieved through getDocument(), which checks
+            // whether the requester is authorised to access it.
             appeal.setDocumentUrl(
                     "/api/appeals/" + appeal.getAppealId() + "/document");
         }
 
         try {
+            // Save the appeal details after the supporting document is uploaded.
             appealRepository.create(appeal);
         } catch (Exception e) {
+            // If saving the appeal fails, delete the uploaded file
+            // to avoid leaving an unlinked document on the server.
             if (uploadedPath != null) {
                 deleteDocument(uploadedPath);
             }
@@ -157,6 +176,7 @@ public class AppealService {
     public List<Map<String, Object>> getMyAppeals(
             String authorization) throws Exception {
 
+        // Authenticate the student and retrieve only appeals associated with their ID.
         User student = authService.requireDashboardStudent(authorization);
 
         return buildResponses(
@@ -167,10 +187,13 @@ public class AppealService {
     public List<Map<String, Object>> getLecturerAppeals(
             String authorization) throws Exception {
 
+        // Only authenticated lecturers can access the lecturer appeal list.
         User lecturer = authService.requireLecturer(authorization);
 
         List<Appeal> result = new ArrayList<>();
 
+        // Check each appeal to include only those belonging to sections
+        // taught by the currently authenticated lecturer.
         for (Appeal appeal : appealRepository.findAll()) {
 
             if (lecturerTeachesAppeal(lecturer, appeal)) {
@@ -187,8 +210,10 @@ public class AppealService {
             String appealId,
             String decision) throws Exception {
 
+        // Verify that the requester is an authenticated lecturer.
         User lecturer = authService.requireLecturer(authorization);
 
+        // Accept only the two supported review decisions.
         if (!"Approved".equalsIgnoreCase(decision)
                 && !"Rejected".equalsIgnoreCase(decision)) {
 
@@ -197,11 +222,13 @@ public class AppealService {
                     "Decision must be Approved or Rejected.");
         }
 
+        // Retrieve the appeal being reviewed.
         Appeal appeal = appealRepository.findById(appealId)
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND,
                         "Appeal was not found."));
 
+        // Retrieve the attendance record linked to the appeal.
         AttendanceRecord attendance = findAttendance(
                 appeal.getStudentId(),
                 appeal.getAttendanceRecordId());
@@ -212,6 +239,8 @@ public class AppealService {
                     "Attendance record was not found.");
         }
 
+        // Follow the attendance record to its session and section
+        // to identify which lecturer is responsible for the class.
         Session session = sessionRepository
                 .findById(attendance.getSessionId())
                 .orElseThrow(() -> new ApiException(
@@ -224,12 +253,15 @@ public class AppealService {
                         HttpStatus.NOT_FOUND,
                         "Section was not found."));
 
+        // Compare the lecturer's ID with the section's assigned lecturer ID.
+        // This prevents lecturers from reviewing appeals outside their assigned sections.
         if (!lecturer.getId().equals(section.getLecturerId())) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "You are not assigned to this class.");
         }
 
+        // Store the review decision and the ID of the lecturer who reviewed it.
         appealRepository.review(
                 appealId,
                 decision.equalsIgnoreCase("Approved")
@@ -243,6 +275,8 @@ public class AppealService {
             String studentId,
             String attendanceRecordId) throws Exception {
 
+        // Retrieve the student's attendance records, then locate the record
+        // with the requested ID. Returning null means no matching record exists.
         return attendanceRepository.findByStudentId(studentId)
                 .stream()
                 .filter(record -> attendanceRecordId.equals(
@@ -257,14 +291,18 @@ public class AppealService {
 
         List<Map<String, Object>> responses = new ArrayList<>();
 
+        // Convert each appeal into a map containing the fields
+        // required by the frontend.
         for (Appeal appeal : appeals) {
             responses.add(buildResponse(appeal));
         }
 
+        // Sort appeals by submission date, with the newest appeal first.
         responses.sort((a, b) -> {
             Date first = (Date) a.get("submittedAt");
             Date second = (Date) b.get("submittedAt");
 
+            // Place records with missing dates after records with valid dates.
             if (first == null)
                 return second == null ? 0 : 1;
             if (second == null)
@@ -276,18 +314,22 @@ public class AppealService {
         return responses;
     }
 
+    // Convert an individual appeal into the response data used by the frontend.
     private Map<String, Object> buildResponse(
             Appeal appeal) throws Exception {
 
         Map<String, Object> response = new HashMap<>();
 
+        // Retrieve the student's name for display alongside the appeal.
         User student = userRepository.findById(appeal.getStudentId())
                 .orElse(null);
 
+        // Retrieve the related attendance record to identify its class section.
         AttendanceRecord attendance = findAttendance(
                 appeal.getStudentId(),
                 appeal.getAttendanceRecordId());
 
+        // Use a default value if the related section information is unavailable.
         String sectionName = "Section";
 
         if (attendance != null) {
@@ -300,6 +342,9 @@ public class AppealService {
                 if (section.isPresent()) {
                     Section sectionData = section.get();
 
+                    // Combine the course ID and group number to form
+                    // the section label displayed in the appeal list.
+                    // Default values are used when either field is missing.
                     sectionName = (sectionData.getCourseId() == null
                             ? "Course"
                             : sectionData.getCourseId())
@@ -311,6 +356,7 @@ public class AppealService {
             }
         }
 
+        // Add the appeal, student, class and review information to the response.
         response.put("appealId", appeal.getAppealId());
         response.put("attendanceRecordId", appeal.getAttendanceRecordId());
         response.put("studentId", appeal.getStudentId());
@@ -332,6 +378,7 @@ public class AppealService {
             User lecturer,
             Appeal appeal) throws Exception {
 
+        // Find the attendance record associated with the appeal.
         AttendanceRecord attendance = findAttendance(
                 appeal.getStudentId(),
                 appeal.getAttendanceRecordId());
@@ -340,15 +387,19 @@ public class AppealService {
             return false;
         }
 
+        // Use the attendance record's session ID to find the class session.
         Optional<Session> session = sessionRepository.findById(attendance.getSessionId());
 
         if (session.isEmpty()) {
             return false;
         }
 
+        // Retrieve the section linked to the session.
         Optional<Section> section = sectionRepository.findById(
                 session.get().getSectionId());
 
+        // Return true only if the section exists and its assigned lecturer
+        // matches the lecturer requesting access.
         return section.isPresent()
                 && lecturer.getId().equals(section.get().getLecturerId());
     }
@@ -367,18 +418,20 @@ public class AppealService {
         };
     }
 
-    // Folder name for a student, with any unusual characters removed.
+    // Create a separate folder for each student.
+    // Unusual characters are replaced to prevent unsafe folder names.
     private Path studentFolder(String studentId) {
         return Paths.get(uploadDir, studentId.replaceAll("[^A-Za-z0-9_-]", "_"));
     }
 
     // Save the supporting document as uploads/appeals/<student>/<appeal>.<ext>.
-    // Returns the saved path (used to delete it again if the appeal fails).
+    // Returns the saved path so the file can be deleted if the appeal fails.
     private String uploadDocument(
             String studentId,
             String appealId,
             MultipartFile file) throws Exception {
 
+        // Reject files larger than 5 MB.
         if (file.getSize() > 5 * 1024 * 1024) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
@@ -387,32 +440,41 @@ public class AppealService {
 
         String filename = file.getOriginalFilename();
 
+        // Require a filename with an extension before checking its file type.
         if (filename == null || !filename.contains(".")) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "Only PDF, JPG and PNG documents are allowed.");
         }
 
+        // Extract the file extension and convert it to lowercase
+        // so that uppercase extensions are also recognised.
         String extension = filename.substring(
                 filename.lastIndexOf('.') + 1).toLowerCase();
 
+        // Allow only PDF, JPG and PNG file extensions.
         if (contentTypeFor(extension) == null) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "Only PDF, JPG and PNG documents are allowed.");
         }
 
+        // Create the student's upload folder if it does not already exist.
         Path folder = studentFolder(studentId);
 
         Files.createDirectories(folder);
 
+        // Use the appeal ID as the saved filename to avoid relying
+        // on the original filename supplied by the user.
         Path target = folder.resolve(appealId + "." + extension);
 
+        // Write the uploaded file to the server's local storage.
         Files.write(target, file.getBytes());
 
         return target.toString();
     }
 
+    // Delete an uploaded document if saving the appeal fails.
     private void deleteDocument(String path) {
         try {
             Files.deleteIfExists(Paths.get(path));
@@ -423,12 +485,15 @@ public class AppealService {
     // Finds the saved file of an appeal, or null if there is none.
     private Path findDocumentFile(Appeal appeal) throws IOException {
 
+        // Locate the folder belonging to the student who submitted the appeal.
         Path folder = studentFolder(appeal.getStudentId());
 
         if (!Files.isDirectory(folder)) {
             return null;
         }
 
+        // Search for a file beginning with the appeal ID.
+        // The extension may differ depending on the uploaded file type.
         try (DirectoryStream<Path> files = Files.newDirectoryStream(
                 folder, appeal.getAppealId() + ".*")) {
 
@@ -447,25 +512,33 @@ public class AppealService {
             String authorization,
             String appealId) throws Exception {
 
+        // Authenticate the requester before checking document permissions.
         User user = authService.requireUser(authorization);
 
+        // Retrieve the appeal to identify its owner and related class.
         Appeal appeal = appealRepository.findById(appealId)
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND,
                         "Appeal was not found."));
 
+        // Check whether the requester is the student who submitted the appeal.
         boolean isOwner = user.getId().equals(appeal.getStudentId());
 
+        // Alternatively, allow access if the requester is a lecturer
+        // assigned to the section associated with this appeal.
         boolean isLecturerOfClass =
                 "lecturer".equalsIgnoreCase(user.getUserRole())
                         && lecturerTeachesAppeal(user, appeal);
 
+        // Deny access if the requester is neither the appeal owner
+        // nor the lecturer responsible for the class.
         if (!isOwner && !isLecturerOfClass) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "You are not allowed to open this document.");
         }
 
+        // Locate the actual file on the server after authorisation succeeds.
         Path file = findDocumentFile(appeal);
 
         if (file == null) {
@@ -474,11 +547,14 @@ public class AppealService {
                     "Supporting document was not found.");
         }
 
+        // Determine the file extension to identify its content type.
         String name = file.getFileName().toString();
         String extension = name.substring(name.lastIndexOf('.') + 1);
 
         Map<String, Object> result = new HashMap<>();
 
+        // Return the file bytes and metadata for the controller
+        // to send to the authorised requester.
         result.put("bytes", Files.readAllBytes(file));
         result.put("contentType", contentTypeFor(extension));
         result.put("fileName", "supporting-document." + extension.toLowerCase());

@@ -8,186 +8,167 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * Attendance endpoints. Students scan the QR code here, and lecturers view
- * and change attendance. All the rules are in AttendanceService, so each
- * method only passes the request on and returns the result.
+ * Handles QR check-ins and lecturer attendance management.
  */
 @RestController
 @RequestMapping("/api/attendance")
 public class AttendanceController {
 
-        // A service call that returns the response body.
-        private interface Action {
-                Object run() throws Exception;
+    // Allows endpoint methods to pass service operations to the shared handler.
+    private interface Action {
+        Object run() throws Exception;
+    }
+
+    private final AttendanceService attendanceService;
+
+    public AttendanceController(AttendanceService attendanceService) {
+        this.attendanceService = attendanceService;
+    }
+
+    // Converts service results and exceptions into consistent HTTP responses.
+    private ResponseEntity<?> handle(Action action, String failureMessage) {
+
+        try {
+            return ResponseEntity.ok(action.run());
+
+        } catch (SecurityException e) {
+            return ResponseEntity.status(403)
+                    .body(Map.of("message", e.getMessage()));
+
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", e.getMessage()));
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            return ResponseEntity.internalServerError()
+                    .body(Map.of("message", failureMessage));
         }
+    }
 
-        private final AttendanceService attendanceService;
+    // Student scans the lecturer's QR code to begin check-in.
+    @PostMapping("/scan")
+    public ResponseEntity<?> scanQrCode(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody Map<String, String> body) {
 
-        public AttendanceController(AttendanceService attendanceService) {
-                this.attendanceService = attendanceService;
-        }
+        return handle(
+                () -> attendanceService.scanQrCode(
+                        authorization,
+                        body.get("sessionId"),
+                        body.get("token")),
+                "Unable to process attendance scan.");
+    }
 
-        /*
-         * Turns the result or the exception of a service call into the JSON
-         * response used by every endpoint below:
-         *
-         * SecurityException -> 403
-         * IllegalArgument / IllegalState -> 400
-         * anything else -> 500 with failureMessage
-         */
-        private ResponseEntity<?> handle(Action action, String failureMessage) {
+    // Student retrieves a pending check-in before passkey verification.
+    @GetMapping("/pending/{pendingId}")
+    public ResponseEntity<?> getPendingCheckin(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String pendingId) {
 
-                try {
-                        return ResponseEntity.ok(action.run());
+        return handle(
+                () -> attendanceService.getPendingCheckin(
+                        authorization,
+                        pendingId),
+                "Unable to retrieve pending check-in.");
+    }
 
-                } catch (SecurityException e) {
-                        return ResponseEntity.status(403)
-                                        .body(Map.of("message", e.getMessage()));
+    // Lecturer retrieves the attendance roster for a session.
+    @GetMapping("/sessions/{sessionId}")
+    public ResponseEntity<?> getSessionAttendance(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String sessionId) {
 
-                } catch (IllegalArgumentException | IllegalStateException e) {
-                        return ResponseEntity.badRequest()
-                                        .body(Map.of("message", e.getMessage()));
+        return handle(
+                () -> attendanceService.getSessionAttendance(
+                        authorization,
+                        sessionId),
+                "Unable to retrieve session attendance.");
+    }
 
-                } catch (Exception e) {
-                        e.printStackTrace();
+    // Lecturer manually marks a student as Present during a live session.
+    @PostMapping("/sessions/{sessionId}/students/{studentId}/present")
+    public ResponseEntity<?> markStudentPresent(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String sessionId,
+            @PathVariable String studentId) {
 
-                        return ResponseEntity.internalServerError()
-                                        .body(Map.of("message", failureMessage));
-                }
-        }
+        return handle(
+                () -> {
+                    attendanceService.markStudentPresent(
+                            authorization,
+                            sessionId,
+                            studentId);
 
-        // ------------------------------------------------------------------
-        // Student check-in
-        // ------------------------------------------------------------------
+                    return Map.of("message", "Student marked present.");
+                },
+                "Unable to update attendance.");
+    }
 
-        @PostMapping("/scan")
-        public ResponseEntity<?> scanQrCode(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @RequestBody Map<String, String> body) {
+    // Lecturer manually marks a student as Absent during a live session.
+    @PostMapping("/sessions/{sessionId}/students/{studentId}/absent")
+    public ResponseEntity<?> markStudentAbsent(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String sessionId,
+            @PathVariable String studentId) {
 
-                return handle(
-                                () -> attendanceService.scanQrCode(
-                                                authorization,
-                                                body.get("sessionId"),
-                                                body.get("token")),
-                                "Unable to process attendance scan.");
-        }
+        return handle(
+                () -> {
+                    attendanceService.markStudentAbsent(
+                            authorization,
+                            sessionId,
+                            studentId);
 
-        @GetMapping("/pending/{pendingId}")
-        public ResponseEntity<?> getPendingCheckin(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @PathVariable String pendingId) {
+                    return Map.of("message", "Student marked absent.");
+                },
+                "Unable to update attendance.");
+    }
 
-                return handle(
-                                () -> attendanceService.getPendingCheckin(
-                                                authorization,
-                                                pendingId),
-                                "Unable to retrieve pending check-in.");
-        }
+    // Lecturer manually changes a student's attendance status.
+    @PostMapping("/sessions/{sessionId}/students/{studentId}/status")
+    public ResponseEntity<?> updateManualAttendance(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String sessionId,
+            @PathVariable String studentId,
+            @RequestBody Map<String, String> body) {
 
-        // ------------------------------------------------------------------
-        // Session attendance
-        // ------------------------------------------------------------------
+        return handle(
+                () -> {
+                    attendanceService.updateManualAttendance(
+                            authorization,
+                            sessionId,
+                            studentId,
+                            body.get("status"));
 
-        // Retrieve the attendance roster of a session.
-        @GetMapping("/sessions/{sessionId}")
-        public ResponseEntity<?> getSessionAttendance(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @PathVariable String sessionId) {
+                    return Map.of("message", "Attendance updated successfully.");
+                },
+                "Unable to update attendance.");
+    }
 
-                return handle(
-                                () -> attendanceService.getSessionAttendance(
-                                                authorization,
-                                                sessionId),
-                                "Unable to retrieve session attendance.");
-        }
+    // Retrieve student attendance summaries for a section.
+    @GetMapping("/section/{sectionId}/students")
+    public ResponseEntity<?> getSectionStudentRecords(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String sectionId) {
 
-        // Live session: mark a student Present.
-        @PostMapping("/sessions/{sessionId}/students/{studentId}/present")
-        public ResponseEntity<?> markStudentPresent(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @PathVariable String sessionId,
-                        @PathVariable String studentId) {
+        return handle(
+                () -> attendanceService.getSectionStudentRecords(
+                        authorization,
+                        sectionId),
+                "Unable to retrieve section attendance records.");
+    }
 
-                return handle(
-                                () -> {
-                                        attendanceService.markStudentPresent(
-                                                        authorization,
-                                                        sessionId,
-                                                        studentId);
+    // Retrieve all attendance sessions belonging to a section.
+    @GetMapping("/section/{sectionId}/sessions")
+    public ResponseEntity<?> getSectionSessions(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String sectionId) {
 
-                                        return Map.of("message", "Student marked present.");
-                                },
-                                "Unable to update attendance.");
-        }
-
-        // Live session: mark a student Absent.
-        @PostMapping("/sessions/{sessionId}/students/{studentId}/absent")
-        public ResponseEntity<?> markStudentAbsent(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @PathVariable String sessionId,
-                        @PathVariable String studentId) {
-
-                return handle(
-                                () -> {
-                                        attendanceService.markStudentAbsent(
-                                                        authorization,
-                                                        sessionId,
-                                                        studentId);
-
-                                        return Map.of("message", "Student marked absent.");
-                                },
-                                "Unable to update attendance.");
-        }
-
-        // Recent session: manually set Present, Absent or Excused.
-        @PostMapping("/sessions/{sessionId}/students/{studentId}/status")
-        public ResponseEntity<?> updateManualAttendance(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @PathVariable String sessionId,
-                        @PathVariable String studentId,
-                        @RequestBody Map<String, String> body) {
-
-                return handle(
-                                () -> {
-                                        attendanceService.updateManualAttendance(
-                                                        authorization,
-                                                        sessionId,
-                                                        studentId,
-                                                        body.get("status"));
-
-                                        return Map.of("message", "Attendance updated successfully.");
-                                },
-                                "Unable to update attendance.");
-        }
-
-        // ------------------------------------------------------------------
-        // Section reports
-        // ------------------------------------------------------------------
-
-        // Retrieve attendance summaries for a section.
-        @GetMapping("/section/{sectionId}/students")
-        public ResponseEntity<?> getSectionStudentRecords(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @PathVariable String sectionId) {
-
-                return handle(
-                                () -> attendanceService.getSectionStudentRecords(
-                                                authorization,
-                                                sectionId),
-                                "Unable to retrieve section attendance records.");
-        }
-
-        // Retrieve all sessions of a section.
-        @GetMapping("/section/{sectionId}/sessions")
-        public ResponseEntity<?> getSectionSessions(
-                        @RequestHeader(value = "Authorization", required = false) String authorization,
-                        @PathVariable String sectionId) {
-
-                return handle(
-                                () -> attendanceService.getSectionSessions(
-                                                authorization,
-                                                sectionId),
-                                "Unable to retrieve section sessions.");
-        }
+        return handle(
+                () -> attendanceService.getSectionSessions(
+                        authorization,
+                        sectionId),
+                "Unable to retrieve section sessions.");
+    }
 }

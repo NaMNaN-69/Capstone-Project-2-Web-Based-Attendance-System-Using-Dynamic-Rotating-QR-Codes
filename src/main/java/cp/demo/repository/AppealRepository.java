@@ -24,6 +24,7 @@ public class AppealRepository {
         this.db = db;
     }
 
+    // Saves a new appeal using its appeal ID as the document ID.
     public void create(Appeal appeal) throws Exception {
         db.collection("appeals")
                 .document(appeal.getAppealId())
@@ -31,6 +32,7 @@ public class AppealRepository {
                 .get();
     }
 
+    // Finds an appeal using its document ID.
     public Optional<Appeal> findById(String appealId)
             throws Exception {
 
@@ -45,6 +47,7 @@ public class AppealRepository {
 
         Appeal appeal = document.toObject(Appeal.class);
 
+        // Assign the Firestore document ID to the model.
         if (appeal != null) {
             appeal.setAppealId(document.getId());
         }
@@ -52,6 +55,7 @@ public class AppealRepository {
         return Optional.ofNullable(appeal);
     }
 
+    // Retrieves all appeals submitted by a particular student.
     public List<Appeal> findByStudentId(String studentId)
             throws Exception {
 
@@ -75,6 +79,7 @@ public class AppealRepository {
         return appeals;
     }
 
+    // Retrieves all appeals stored in Firestore.
     public List<Appeal> findAll() throws Exception {
 
         var documents = db.collection("appeals")
@@ -96,6 +101,7 @@ public class AppealRepository {
         return appeals;
     }
 
+    // Checks whether an attendance record already has a pending appeal.
     public boolean hasPendingAppeal(String attendanceRecordId)
             throws Exception {
 
@@ -109,7 +115,7 @@ public class AppealRepository {
         return !result.isEmpty();
     }
 
-    // Update the appeal and attendance record together.
+    // Updates the appeal and its associated attendance record in one transaction.
     public void review(
             String appealId,
             String decision,
@@ -133,6 +139,7 @@ public class AppealRepository {
                 String attendanceId =
                         appealDoc.getString("attendance_record_id");
 
+                // Only appeals that are still pending can be reviewed.
                 if (!"Pending".equalsIgnoreCase(status)) {
                     throw new IllegalStateException(
                             "This appeal has already been reviewed.");
@@ -154,7 +161,7 @@ public class AppealRepository {
                             "Attendance record was not found.");
                 }
 
-                // Check the attendance belongs to the appeal's student.
+                // Prevent an appeal from being applied to another student's attendance record.
                 if (!appealDoc.getString("student_id").equals(
                         attendanceDoc.getString("student_id"))) {
 
@@ -162,7 +169,8 @@ public class AppealRepository {
                             "Attendance record does not match this appeal.");
                 }
 
-                // All reads happen before writes.
+                // Only an Absent record can be changed to Excused after approval.
+                // All transaction reads must be completed before any writes.
                 if ("Approved".equals(decision)
                         && !"Absent".equalsIgnoreCase(
                                 attendanceDoc.getString("attendance_status"))) {
@@ -177,6 +185,7 @@ public class AppealRepository {
                         "reviewed_at", new Date(),
                         "reviewed_by", lecturerId);
 
+                // An approved appeal changes the attendance status to Excused.
                 if ("Approved".equals(decision)) {
                     transaction.update(
                             attendanceRef,
@@ -190,6 +199,7 @@ public class AppealRepository {
 
         } catch (ExecutionException e) {
 
+            // Pass transaction validation errors to the caller directly.
             if (e.getCause() instanceof RuntimeException cause) {
                 throw cause;
             }
@@ -198,36 +208,38 @@ public class AppealRepository {
         }
     }
 
-public boolean hasAppealForStudentAndSession(
-        String studentId,
-        String sessionId) throws Exception {
+    // Checks whether a student has submitted an appeal for a particular session.
+    public boolean hasAppealForStudentAndSession(
+            String studentId,
+            String sessionId) throws Exception {
 
-    var appeals = db.collection("appeals")
-            .whereEqualTo("student_id", studentId)
-            .get()
-            .get();
-
-    for (var appeal : appeals.getDocuments()) {
-
-        String attendanceRecordId =
-                appeal.getString("attendance_record_id");
-
-        if (attendanceRecordId == null) {
-            continue;
-        }
-
-        var record = db.collection("attendanceRecord")
-                .document(attendanceRecordId)
+        var appeals = db.collection("appeals")
+                .whereEqualTo("student_id", studentId)
                 .get()
                 .get();
 
-        if (record.exists()
-                && sessionId.equals(record.getString("session_id"))) {
-            return true;
+        for (var appeal : appeals.getDocuments()) {
+
+            String attendanceRecordId =
+                    appeal.getString("attendance_record_id");
+
+            // Skip appeals without an associated attendance record.
+            if (attendanceRecordId == null) {
+                continue;
+            }
+
+            var record = db.collection("attendanceRecord")
+                    .document(attendanceRecordId)
+                    .get()
+                    .get();
+
+            // The appeal belongs to the requested session if its attendance record has the same session ID.
+            if (record.exists()
+                    && sessionId.equals(record.getString("session_id"))) {
+                return true;
+            }
         }
+
+        return false;
     }
-
-    return false;
-}
-
 }
